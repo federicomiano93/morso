@@ -18,6 +18,7 @@ import {
 import './screens-workout.js';
 import './screens-exercises.js';
 import './screens-routine.js';
+import './screens-progress.js';
 import './screens-barcode.js';
 
 // ---------- sync ----------
@@ -884,7 +885,7 @@ SCREENS.settings = () => {
     ),
     h('section', { class: 'block' },
       h('h2', {}, 'About'),
-      h('p', { class: 'hint' }, 'Morso 0.2 · food diary and workout log. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
+      h('p', { class: 'hint' }, 'Morso 0.3 · food diary, workout log and progress charts. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
       storage ? null : h('p', { class: 'notice', role: 'alert' }, 'This browser is blocking storage, so nothing will be kept after you close the app.'),
     ),
   );
