@@ -1,4 +1,4 @@
-// Progress tab: body weight, fruit and vegetables, protein, workouts per week and per-exercise records.
+// Progress tab: fruit and vegetables, protein, body weight, workouts per week and per-exercise records.
 // The numbers come from progress.js, the drawing from charts.js. Each render reads the history once.
 
 import { addDays, dateStr, isValidDate, nowIso, round1, tombstone, toNum } from './model.js';
@@ -37,9 +37,10 @@ SCREENS.progress = () => {
     h('header', { class: 'bar' },
       h('h1', {}, 'Progress'),
       h('div', { class: 'bar-actions' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Settings', onClick: () => go('settings') }, '⚙'))),
-    weightSection(weights, today),
+    // Morso leads with fruit, vegetables and protein, here as on the diary.
     produceSection(food),
     proteinSection(food),
+    weightSection(weights, today),
     weeksSection(workouts, today),
     exercisesSection(exercises),
   );
@@ -49,7 +50,7 @@ SCREENS.progress = () => {
 
 function weightSection(series, today) {
   let range = '3m';
-  let shown = 10;
+  let shown = 3;
   const chartBox = h('div', {});
   const listBox = h('div', {});
   const chips = h('div', { class: 'range-chips', role: 'group', 'aria-label': 'Time range' });
@@ -61,12 +62,11 @@ function weightSection(series, today) {
       type: 'button', class: 'chip', 'aria-pressed': x.id === range ? 'true' : 'false',
       onClick: () => { range = x.id; drawChart(); },
     }, x.label)));
-    const inRange = series.filter((p) => !domain || (p.date >= domain[0] && p.date <= domain[1]));
     fill(chartBox, lineChart({
       points: series.map((p) => ({ date: p.date, value: p.kg })),
       overlay: series.map((p) => ({ date: p.date, value: p.avg })),
       domain, unit: 'kg', label: 'Body weight',
-      empty: inRange.length ? 'No weigh-ins in this range.' : 'No weigh-ins in this range. Try a longer one.',
+      empty: 'No weigh-ins in this range. Try a longer one.',
     }));
   };
 

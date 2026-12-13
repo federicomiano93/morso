@@ -40,7 +40,9 @@ export function dateLabel(date) {
   if (date === addDays(today, -1)) return 'Yesterday';
   if (date === addDays(today, 1)) return 'Tomorrow';
   const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', ...(today.startsWith(String(y)) ? {} : { year: 'numeric' }),
+  });
 }
 
 // ---------- navigation ----------

@@ -58,9 +58,11 @@ export function lineLayout({ points = [], overlay = [], domain = null, height = 
 
   const first = domain ? domain[0] : new Date(from * 86400000).toISOString().slice(0, 10);
   const last = domain ? domain[1] : new Date(to * 86400000).toISOString().slice(0, 10);
+  // Across years the day says little and the year is needed: "Dec 2025".
+  const text = first.slice(0, 4) === last.slice(0, 4) ? shortDate : (d) => `${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
   const xLabels = first === last
     ? [{ x: r1((area.l + area.r) / 2), text: shortDate(first), anchor: 'middle' }]
-    : [{ x: area.l, text: shortDate(first), anchor: 'start' }, { x: area.r, text: shortDate(last), anchor: 'end' }];
+    : [{ x: area.l, text: text(first), anchor: 'start' }, { x: area.r, text: text(last), anchor: 'end' }];
   return { empty: false, area, height, ticks: ticks.map((v) => ({ v, y: r1(yOf(v)) })), dots, line, xLabels, single: lineSource.length === 1 };
 }
 
@@ -159,7 +161,7 @@ export function lineChart({ points = [], overlay = [], unit = '', label, format 
     ...layout.xLabels.map((l) => el('text', { class: 'chart-text', x: l.x, y: layout.height - 6, 'text-anchor': l.anchor }, l.text)));
 
   const ovByDate = new Map(overlay.map((p) => [p.date, p.value]));
-  const rows = [...points].sort((a, b) => b.date.localeCompare(a.date)).map((p) => [shortDate(p.date), withUnit(p.value), ...(overlay.length ? [ovByDate.has(p.date) ? withUnit(ovByDate.get(p.date)) : '–'] : [])]);
+  const rows = [...points].sort((a, b) => b.date.localeCompare(a.date)).map((p) => [`${shortDate(p.date)} ${p.date.slice(0, 4)}`, withUnit(p.value), ...(overlay.length ? [ovByDate.has(p.date) ? withUnit(ovByDate.get(p.date)) : '–'] : [])]);
   const table = tableOf(label, ['Date', unit ? `Value (${unit})` : 'Value', ...(overlay.length ? [overlayLabel] : [])], rows);
   const legend = overlay.length ? legendOf([['chart-dot-key', pointLabel], ['chart-line-key', overlayLabel]]) : null;
   return figure(svg, legend, table);

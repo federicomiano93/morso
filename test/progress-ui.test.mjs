@@ -97,3 +97,8 @@ test('count charts only get whole-number ticks', () => {
   const big = barLayout({ rows: [{ label: 'a', value: 37 }], integer: true });
   assert.ok(big.ticks.every((t) => Number.isInteger(t.v)));
 });
+
+test('a line chart over two years labels its ends with the year', () => {
+  const l = lineLayout({ points: [{ date: '2025-10-14', value: 80 }, { date: '2026-12-14', value: 79 }] });
+  assert.deepEqual(l.xLabels.map((x) => x.text), ['Oct 2025', 'Dec 2026']);
+});
