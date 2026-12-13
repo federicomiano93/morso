@@ -8,28 +8,30 @@ const FIELDS = 'code,product_name,brands,nutriments,serving_quantity,categories_
 
 export class OffError extends Error {}
 
-// First matching keyword wins. Tags look like "en:fresh-fruits".
+// Whole Open Food Facts categories per group; the first group with a match wins. Whole names, not words:
+// nearly every plant food carries "plant-based-foods-and-beverages", and olive oil is in "vegetable-oils".
+// The order settles products in several categories: butter is a fat before it is dairy, juice is a drink
+// and jam a sweet, not fruit, and muesli with raisins is a cereal.
 const GROUP_RULES = [
-  ['fruit', ['fruit', 'berries', 'apples', 'bananas']],
-  ['vegetables', ['vegetable', 'salad', 'tomato']],
-  ['legumes', ['legume', 'pulses', 'beans', 'lentils', 'chickpeas']],
-  ['fish', ['fish', 'seafood', 'tuna', 'salmon']],
-  ['eggs', ['eggs']],
-  ['meat', ['meat', 'poultry', 'sausage', 'ham', 'beef', 'pork', 'chicken']],
-  ['dairy', ['dairies', 'milk', 'cheese', 'yogurt', 'yoghurt', 'cream']],
-  ['nuts_seeds', ['nuts', 'seeds']],
-  ['fats_oils', ['fats', 'oils', 'butter']],
-  ['sweets', ['sweet', 'snack', 'biscuit', 'chocolate', 'confectioner', 'dessert', 'cake']],
-  ['drinks', ['beverage', 'drinks', 'juice', 'water']],
-  ['starches', ['cereal', 'bread', 'pasta', 'rice', 'potato', 'flour']],
-];
+  ['fats_oils', 'fats vegetable-fats animal-fats vegetable-oils olive-oils butters margarines'],
+  ['dairy', 'dairies milks cheeses yogurts fermented-milk-products creams'],
+  ['drinks', 'beverages drinks juices fruit-juices waters sodas coffees teas wines beers alcoholic-beverages non-alcoholic-beverages'],
+  ['sweets', 'sweet-snacks sweet-spreads desserts chocolates chocolate-spreads confectioneries candies biscuits cakes biscuits-and-cakes ice-creams-and-sorbets jams sugars honeys sweeteners'],
+  ['eggs', 'eggs chicken-eggs fresh-eggs'],
+  ['fish', 'seafood fishes fishes-and-their-products canned-fishes'],
+  ['meat', 'meats meats-and-their-products prepared-meats poultries sausages hams'],
+  ['starches', 'cereals-and-potatoes cereals-and-their-products breakfast-cereals breads pastas rices potatoes flours'],
+  ['nuts_seeds', 'nuts nuts-and-their-products peanuts peanut-butters oilseed-purees almonds walnuts hazelnuts sunflower-seeds pumpkin-seeds sesame-seeds chia-seeds flax-seeds'],
+  ['legumes', 'legumes legumes-and-their-products pulses'],
+  ['vegetables', 'vegetables vegetables-based-foods fresh-vegetables frozen-vegetables canned-vegetables tomatoes tomatoes-and-their-products tomato-sauces salads mushrooms'],
+  ['fruit', 'fruits fresh-fruits dried-fruits canned-fruits frozen-fruits fruits-based-foods berries apples bananas'],
+  ['sweets', 'snacks salty-snacks'],
+].map(([group, names]) => [group, new Set(names.split(' '))]);
 
 export function guessGroup(tags) {
-  const text = (tags || []).join(' ').toLowerCase();
-  for (const [group, words] of GROUP_RULES) {
-    if (words.some((w) => text.includes(w))) return group;
-  }
-  return 'other';
+  const names = (tags || []).map((t) => String(t).toLowerCase().replace(/^en:/, ''));
+  const rule = GROUP_RULES.find(([, set]) => names.some((n) => set.has(n)));
+  return rule ? rule[0] : 'other';
 }
 
 /** One OFF product -> a food draft, or null if it has no usable name. */
