@@ -67,3 +67,51 @@ export function finishFast(fast, endedAt = nowIso(), now = nowIso()) {
     updatedAt: now,
   };
 }
+
+// ---------- local time <-> <input type="datetime-local"> ----------
+// That input holds "YYYY-MM-DDTHH:mm" in local time with no zone. Stored times are UTC ISO strings,
+// so both directions go through the local calendar, which keeps midnight and clock changes right.
+
+const p2 = (n) => String(n).padStart(2, '0');
+
+/** UTC ISO string -> the text a datetime-local input shows (local time, to the minute). */
+export function toLocalInput(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+
+/**
+ * datetime-local text -> UTC ISO string, or null when it is empty or not a real time. A time that does
+ * not exist because the clocks jumped forward (e.g. 01:30 on the last Sunday of March) is refused rather
+ * than silently moved to another hour.
+ */
+export function fromLocalInput(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(text || '').trim());
+  if (!m) return null;
+  const [y, mo, d, hh, mi] = m.slice(1).map(Number);
+  const date = new Date(y, mo - 1, d, hh, mi, 0, 0);
+  if (Number.isNaN(date.getTime())) return null;
+  return toLocalInput(date.toISOString()) === text.trim() ? date.toISOString() : null;
+}
+
+/** "14:05"; "tomorrow 04:30"; "yesterday 22:00"; otherwise "Wed 08:30". Local time. */
+export function clockLabel(iso, now = new Date()) {
+  const d = new Date(iso);
+  const time = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const day = dateStr(d);
+  const today = dateStr(now);
+  const dayNum = (s) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+  const diff = dayNum(day) - dayNum(today);
+  if (diff === 0) return time;
+  if (diff === 1) return `tomorrow ${time}`;
+  if (diff === -1) return `yesterday ${time}`;
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${time}`;
+}
+
+/** "16 h at 12:30" (or "16 h, reached at 12:30"): the target and when it is or was reached. Empty without a target. */
+export function fastTargetText(fast, now = new Date()) {
+  const progress = fastProgress(fast, now.getTime());
+  if (!progress.endsAt) return '';
+  return `${toNum(fast.targetH)} h${progress.reached ? ', reached' : ''} at ${clockLabel(progress.endsAt.toISOString(), now)}`;
+}

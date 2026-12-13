@@ -91,3 +91,61 @@ test('impossible fast times are refused', () => {
   assert.notEqual(validateFast('', ok[1], now), '');
   assert.notEqual(validateFast('2026-10-01T00:00:00.000Z', ok[1], now), '');
 });
+
+// ---------- local time handling (runs in whatever zone the machine uses) ----------
+import { clockLabel, fastTargetText, fromLocalInput, toLocalInput } from '../js/daily.js';
+
+test('datetime-local text round-trips through UTC for every quarter hour of two days', () => {
+  for (let i = 0; i < 2 * 96; i++) {
+    const d = new Date(2026, 5, 10, 0, i * 15);
+    const text = toLocalInput(d.toISOString());
+    assert.equal(toLocalInput(fromLocalInput(text)), text);
+  }
+});
+
+test('midnight belongs to the new day, and 23:59 to the old one', () => {
+  assert.equal(fromLocalInput('2026-11-06T00:00'), new Date(2026, 10, 6, 0, 0).toISOString());
+  assert.equal(toLocalInput(new Date(2026, 10, 5, 23, 59).toISOString()), '2026-11-05T23:59');
+});
+
+test('empty or malformed input is refused, never NaN', () => {
+  for (const bad of ['', null, undefined, 'x', '2026-13-01T10:00', '2026-02-30T10:00', '2026-11-05 10:00', '2026-11-05T25:00']) {
+    assert.equal(fromLocalInput(bad), null, String(bad));
+  }
+  assert.equal(toLocalInput('nonsense'), '');
+});
+
+test('times skipped by a clock change are refused, repeated ones accepted (only checked in zones with daylight saving)', () => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const wall = (d, h, m) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:${pad(m)}`;
+  let forward = null;
+  let backward = null;
+  for (let h = 0; h < 366 * 24; h++) {
+    const t = new Date(2026, 0, 1, h, 0);
+    const next = new Date(t.getTime() + 3600000);
+    if (next.getTimezoneOffset() < t.getTimezoneOffset()) forward = forward || t;
+    if (next.getTimezoneOffset() > t.getTimezoneOffset()) backward = backward || t;
+  }
+  if (forward) assert.equal(fromLocalInput(wall(forward, forward.getHours() + 1, 30)), null, 'that wall-clock time never happened');
+  if (backward) {
+    const text = wall(backward, backward.getHours(), 30); // happens twice: the first one is used
+    const iso = fromLocalInput(text);
+    assert.ok(iso);
+    assert.equal(toLocalInput(iso), text);
+  }
+});
+
+test('clock labels name the day only when it is not today', () => {
+  const now = new Date(2026, 10, 5, 12, 0);
+  assert.equal(clockLabel(new Date(2026, 10, 5, 14, 5).toISOString(), now), '14:05');
+  assert.equal(clockLabel(new Date(2026, 10, 6, 4, 30).toISOString(), now), 'tomorrow 04:30');
+  assert.equal(clockLabel(new Date(2026, 10, 4, 22, 0).toISOString(), now), 'yesterday 22:00');
+  assert.match(clockLabel(new Date(2026, 10, 9, 8, 30).toISOString(), now), /^\w{3} 08:30$/);
+});
+
+test('the fast target text gives the target and when it is reached, across midnight', () => {
+  const fast = { startedAt: new Date(2026, 10, 5, 20, 0).toISOString(), targetH: 16 };
+  assert.equal(fastTargetText(fast, new Date(2026, 10, 5, 22, 0)), '16 h at tomorrow 12:00');
+  assert.equal(fastTargetText(fast, new Date(2026, 10, 6, 13, 0)), '16 h, reached at 12:00');
+  assert.equal(fastTargetText({ ...fast, targetH: null }), '');
+});
