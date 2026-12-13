@@ -47,12 +47,62 @@ export function dateLabel(date) {
 
 export const SCREENS = {};
 
+// Each tab has a root screen. To add a tab (Progress, later): one entry here, one screen registered
+// in SCREENS, one icon below.
+export const TABS = [
+  { id: 'diary', root: 'home', label: 'Diary' },
+  { id: 'workouts', root: 'workouts', label: 'Workouts' },
+];
+const rootOf = (tab) => (TABS.find((t) => t.id === tab) || TABS[0]).root;
+export const currentTab = () => (TABS.find((t) => t.root === app.stack[0].name) || TABS[0]).id;
+
+// Things a screen starts (timers, wake lock, listeners) that must stop when it is replaced.
+let leaveHooks = [];
+export const onLeave = (fn) => void leaveHooks.push(fn);
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(paths) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '24', height: '24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+const TAB_ICONS = {
+  diary: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M5 17a3 3 0 0 1 3-3h11', 'M9 8h6'],
+  workouts: ['M6.5 6.5v11', 'M17.5 6.5v11', 'M3.5 9v6', 'M20.5 9v6', 'M6.5 12h11'],
+};
+
+const tabbar = document.getElementById('tabbar');
+
+function drawTabs() {
+  if (!tabbar) return;
+  const isRoot = app.stack.length === 1;
+  tabbar.hidden = !isRoot;
+  document.body.classList.toggle('has-tabs', isRoot);
+  if (!isRoot) return;
+  const active = currentTab();
+  tabbar.replaceChildren(...TABS.map((t) =>
+    h('button', {
+      type: 'button', class: 'tab', 'aria-current': t.id === active ? 'page' : null,
+      onClick: () => switchTab(t.id),
+    }, icon(TAB_ICONS[t.id] || []), h('span', {}, t.label))));
+}
+
 export function render({ keepScroll = false } = {}) {
+  for (const fn of leaveHooks.splice(0)) {
+    try { fn(); } catch { /* a failing clean-up must not block the next screen */ }
+  }
+  document.body.classList.remove('has-rest');
   app.guard = null;
   app.pillEl = null;
   const top = app.stack[app.stack.length - 1];
   const el = SCREENS[top.name](top.params || {});
   root.replaceChildren(el);
+  drawTabs();
   if (keepScroll) return;
   window.scrollTo(0, 0);
   const heading = el.querySelector('h1');
@@ -88,16 +138,29 @@ export async function back() {
   render();
 }
 
-export async function goHome() {
+/** Switching tab replaces the whole stack with that tab's root. */
+export async function switchTab(tab) {
   if (!(await canLeave())) return;
-  app.stack = [{ name: 'home', params: {} }];
+  app.stack = [{ name: rootOf(tab), params: {} }];
   render();
 }
 
-/** After a successful save: back to the list (home), without asking again. */
-export function finishToHome() {
+/** The Home button: the root of the tab you are in. */
+export async function goHome() {
+  return switchTab(currentTab());
+}
+
+/** After a successful save: back to the list (root of `tab`, default the current one), without asking again. */
+export function finishToHome(tab = currentTab()) {
   app.guard = null;
-  app.stack = [{ name: 'home', params: {} }];
+  app.stack = [{ name: rootOf(tab), params: {} }];
+  render();
+}
+
+/** Open a screen on top of a tab's root, so Back lands on that tab (e.g. resuming a workout from the Diary). */
+export function openIn(tab, name, params = {}) {
+  app.guard = null;
+  app.stack = [{ name: rootOf(tab), params: {} }, { name, params }];
   render();
 }
 

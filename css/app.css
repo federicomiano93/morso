@@ -49,6 +49,8 @@ body {
 }
 
 main { max-width: 640px; margin: 0 auto; padding-bottom: 48px; }
+body.has-tabs main { padding-bottom: 96px; }
+body.has-rest main { padding-bottom: 150px; }
 
 .screen { padding: 0 16px; }
 
@@ -198,4 +200,94 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 @media (max-width: 340px) {
   .tile-big { font-size: 1.2rem; }
   .footer-links .btn, .row-actions .btn { flex-basis: 100%; }
+}
+
+/* ----- bottom tab bar (root screens only) ----- */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; justify-content: center;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.tabbar[hidden] { display: none; }
+.tab {
+  flex: 1 1 0; max-width: 320px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; background: transparent; color: var(--muted); font-size: 0.8rem; font-weight: 600; cursor: pointer;
+}
+.tab svg { display: block; }
+.tab[aria-current="page"] { color: var(--primary); }
+.tab:active { background: var(--accent-bg); }
+body.has-tabs .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+body.has-rest .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+/* ----- workouts ----- */
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; margin: 0 0 12px;
+  padding: 8px 14px; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--on-primary);
+  font-weight: 600; text-align: left; cursor: pointer;
+}
+.resume-card { border-color: var(--primary); border-width: 2px; }
+.resume-card h2 { margin-bottom: 2px; }
+.routine-item { padding: 10px 14px; }
+.routine-item .row-name { display: block; }
+.routine-item .row-actions { margin: 8px 0 0; }
+.recent-row .row-meta { display: block; }
+.more { margin: 8px 0; }
+
+.ex-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; margin-bottom: 12px; }
+.ex-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ex-head h2 { flex: 1 1 140px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ex-tools { display: flex; align-items: center; }
+.ex-tools .icon-btn { font-size: 1.15rem; }
+.ex-tools .icon-btn:disabled { opacity: 0.35; cursor: default; }
+.ex-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.ex-meta .field { flex: 1 1 130px; margin: 0; }
+.ex-meta label { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+
+.set-head, .set-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 66px) minmax(0, 54px) 44px; align-items: center; gap: 4px; }
+.sets-routine .set-head, .sets-routine .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); }
+.sets-routine.kind-time .set-head, .sets-routine.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr); }
+.sets-live.kind-time .set-head, .sets-live.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 96px) 44px; }
+.set-head { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: center; margin-top: 4px; }
+.set-row { margin-top: 4px; }
+.set-row.done { background: var(--accent-bg); border-radius: 10px; }
+.set-prev { font-size: 0.75rem; color: var(--muted); text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
+.set-row input[type="text"] { min-height: 44px; padding: 6px 4px; text-align: center; border-radius: 10px; }
+.set-row input[readonly] { background: transparent; border-color: transparent; font-weight: 700; }
+.set-btn { min-width: 36px; min-height: 44px; border: 0; border-radius: 10px; background: transparent; font-weight: 700; color: var(--text); cursor: pointer; padding: 0; }
+.set-btn.warm { color: var(--warn); background: var(--warn-bg); }
+.tick {
+  width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); font-size: 1.3rem; font-weight: 700; cursor: pointer; padding: 0;
+}
+.tick[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.set-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.set-actions .btn { flex: 1 1 auto; }
+
+.workout-stats { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--muted); }
+.workout-stats strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.finish-row { margin-top: 16px; }
+.discard { display: block; margin: 12px auto 0; min-height: 44px; background: none; border: 0; color: var(--bad); text-decoration: underline; cursor: pointer; }
+
+.rest-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg);
+}
+.rest-bar[hidden] { display: none; }
+.rest-time { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: center; }
+.rest-btn { min-height: 44px; min-width: 56px; padding: 6px 12px; border-radius: 10px; border: 1px solid currentColor; background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+
+.ex-detail { margin-bottom: 12px; }
+.ex-detail ol { margin: 4px 0 0; padding-left: 0; list-style: none; }
+.ex-detail li { padding: 4px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+.ex-detail .set-no { min-width: 2ch; color: var(--muted); font-weight: 700; }
+.ex-detail .set-no.warm { color: var(--warn); }
+.tools-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.tools-row .btn { flex: 1 1 auto; }
+.pick-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick-filters .field { flex: 1 1 140px; margin: 8px 0; }
+input[type="number"], input[type="date"] { font-size: 16px; }
+.field input[type="date"] { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
+
+@media (max-width: 340px) {
+  .set-prev { font-size: 0.7rem; }
 }
