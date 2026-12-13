@@ -11,9 +11,13 @@ import { parseClaudeBlock } from './claude-import.js';
 import { searchOff } from './off.js';
 import { confirmDialog, fill, h, promptDialog, toast } from './ui.js';
 import {
-  GROUP_OPTIONS, SCREENS, app, dateLabel, field, finishToHome, fmt, go, header, numInput, render, replaceTop,
+  GROUP_OPTIONS, SCREENS, app, dateLabel, field, finishToHome, fmt, go, header, numInput, openIn, render, replaceTop,
   selectEl, showErrors, storage, store,
 } from './shell.js';
+// Workout screens register themselves in SCREENS when imported.
+import './screens-workout.js';
+import './screens-exercises.js';
+import './screens-routine.js';
 
 // ---------- sync ----------
 
@@ -102,7 +106,8 @@ function scheduleSync(delay = 2000) {
 }
 
 function refreshHome() {
-  if (app.stack[app.stack.length - 1].name === 'home' && !document.querySelector('dialog[open]')) render({ keepScroll: true });
+  const top = app.stack[app.stack.length - 1].name;
+  if ((top === 'home' || top === 'workouts') && !document.querySelector('dialog[open]')) render({ keepScroll: true });
 }
 
 function startSyncing() {
@@ -217,6 +222,10 @@ SCREENS.home = () => {
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Settings', onClick: () => go('settings') }, '⚙'),
       ),
     ),
+    store.getDraft('workout')
+      ? h('button', { type: 'button', class: 'banner', onClick: () => openIn('workouts', 'workout') },
+        h('span', {}, 'Workout in progress'), h('span', {}, 'Resume ›'))
+      : null,
     h('nav', { class: 'datenav', 'aria-label': 'Choose day' },
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Previous day', onClick: () => setDate(addDays(date, -1)) }, '‹'),
       h('label', { class: 'datepick' },
@@ -872,7 +881,7 @@ SCREENS.settings = () => {
     ),
     h('section', { class: 'block' },
       h('h2', {}, 'About'),
-      h('p', { class: 'hint' }, 'Morso 0.1 · food diary. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
+      h('p', { class: 'hint' }, 'Morso 0.2 · food diary and workout log. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
       storage ? null : h('p', { class: 'notice', role: 'alert' }, 'This browser is blocking storage, so nothing will be kept after you close the app.'),
     ),
   );

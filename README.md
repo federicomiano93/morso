@@ -1,6 +1,6 @@
 # Morso
 
-Personal iPhone app (installable PWA) for one user: food diary and, later, a gym workout log, with Claude
+Personal iPhone app (installable PWA) for one user: food diary and gym workout log, with Claude
 as the analysis partner. Plain HTML/JS, no build step, works offline. This repository holds **code only**;
 the diary lives in the private repository `morso-data` (see [docs/data-format.md](docs/data-format.md)).
 
@@ -22,6 +22,16 @@ npm test
 Uses Node's built-in test runner (Node 22+, no dependencies). CI runs it on every push. The tests cover the
 data model, merging, import parsing, the GitHub client (against a mock), Open Food Facts conversion and the
 sync engine (against an in-memory fake of the GitHub API). They do not cover the screens or iOS behaviour.
+
+## Workouts
+
+The Workouts tab holds routines, the workout being done and the history. A workout in progress is a
+draft saved on the phone after every change (never synced); finishing it writes a diary entry of type
+`workout`. The rest timer works from timestamps, so it stays right when iOS suspends the page; the beep
+needs the app open and the screen on (the Wake Lock API keeps it on where Safari supports it). Exercises
+come from a built-in catalogue (`js/exercise-catalogue.js`, loaded only when you pick one) plus your own.
+Files: `js/workout.js` (pure logic), `js/workout-card.js` (exercise card), `js/screens-*.js` (screens),
+`js/shell.js` (navigation shared by all screens). Data shapes are in [docs/data-format.md](docs/data-format.md).
 
 ## Sync and the token
 
