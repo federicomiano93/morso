@@ -49,7 +49,7 @@ test('portions are averaged over logged days only, and unlogged days are listed,
 test('low fruit or vegetables is only said with enough logged days', () => {
   const two = summariseWeek(MON, daysOf(...fullDay(MON, 10, 10), ...fullDay('2026-11-03', 10, 10)), TODAY);
   assert.equal(two.lowFruit, false);
-  assert.match(weekMarkdown(two, null), /too few days to judge/);
+  assert.match(weekMarkdown(two, null), /too few whole days to judge/);
   const three = summariseWeek(MON, daysOf(...fullDay(MON, 10, 400), ...fullDay('2026-11-03', 10, 400), ...fullDay('2026-11-04', 10, 400)), TODAY);
   assert.equal(three.lowFruit, true);
   assert.equal(three.lowVegetables, false);

@@ -249,6 +249,8 @@ body.has-rest .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
 .sets-routine .set-head, .sets-routine .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); }
 .sets-routine.kind-time .set-head, .sets-routine.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr); }
 .sets-live.kind-time .set-head, .sets-live.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 96px) 44px; }
+.sets-edit .set-head, .sets-edit .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 76px) minmax(0, 66px); }
+.sets-edit.kind-time .set-head, .sets-edit.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 112px); }
 .set-head { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: center; margin-top: 4px; }
 .set-row { margin-top: 4px; }
 .set-row.done { background: var(--accent-bg); border-radius: 10px; }

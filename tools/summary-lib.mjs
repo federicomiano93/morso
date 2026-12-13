@@ -57,7 +57,7 @@ export function summariseWeek(start, days, today) {
   const foodDays = [];
   for (const date of dates) {
     const entries = ofType(days.get(date)?.entries, 'food');
-    if (!entries.length) continue;
+    if (!entries.length || date > today) continue; // a meal planned for later is not eaten yet
     const t = dayTotals(entries);
     foodDays.push({
       date,
@@ -74,7 +74,9 @@ export function summariseWeek(start, days, today) {
   const fruitVeg = foodDays.map((d) => d.fruitP + d.vegP);
   const fruit = avg(foodDays.map((d) => d.fruitP));
   const vegetables = avg(foodDays.map((d) => d.vegP));
-  const enough = foodDays.length >= MIN_DAYS_TO_JUDGE;
+  // Only finished days with more than one meal can say that something is low.
+  const whole = foodDays.filter((d) => d.date < today && d.meals >= 2);
+  const enough = whole.length >= MIN_DAYS_TO_JUDGE;
 
   const names = (group) => [...new Set(food.filter((e) => e.group === group).map((e) => e.name))].sort((a, b) => a.localeCompare(b));
   const groups = GROUPS.map((g) => {
@@ -103,8 +105,8 @@ export function summariseWeek(start, days, today) {
     vegetables: r1(vegetables),
     fruitVeg: r1(avg(fruitVeg)),
     daysOnTarget: fruitVeg.filter((p) => p >= TARGETS.fruitVeg).length,
-    lowFruit: enough && fruit < TARGETS.fruit,
-    lowVegetables: enough && vegetables < TARGETS.vegetables,
+    lowFruit: enough && avg(whole.map((d) => d.fruitP)) < TARGETS.fruit,
+    lowVegetables: enough && avg(whole.map((d) => d.vegP)) < TARGETS.vegetables,
     protein: r0(protein),
     proteinPerKg: protein !== null && weightKg ? r1(protein / weightKg) : null,
     kcal: r0(avg(foodDays.map((d) => d.kcal))),
@@ -181,7 +183,7 @@ const clean = (s) => String(s).replace(/[\s|]+/g, ' ').trim();
 
 /** `prev` is the summary of the calendar week before, or null when nothing was logged then. */
 export function weekMarkdown(w, prev) {
-  const flag = (low, target) => (!w.enough ? 'too few days to judge' : low ? `**LOW** (target ${target})` : `ok (target ${target})`);
+  const flag = (low, target) => (!w.enough ? 'too few whole days to judge' : low ? `**LOW** (target ${target})` : `ok (target ${target})`);
   const row = (label, now, before, note = '') => `| ${label} | ${now} | ${before} | ${note} |`;
   const p = (key, unit) => dash(prev && prev.loggedDays ? prev[key] : null, unit);
   const out = [

@@ -91,8 +91,8 @@ SCREENS.recipe = (params) => {
                 drawTotals();
               },
               onChange: (ev) => {
-                // Settled: the rescaled values become the base for the next change, and bad text is put back.
-                work.bases[i] = work.draft.ingredients[i];
+                // Bad text is put back. The base stays the line as it was opened: rescaling from a rounded
+                // line would lose values for good after a mistyped amount (300 -> 3 -> 300).
                 ev.target.value = String(work.draft.ingredients[i].grams);
               },
             }),

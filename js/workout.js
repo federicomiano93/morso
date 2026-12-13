@@ -250,6 +250,12 @@ export function moveItem(list, index, delta) {
   return copy;
 }
 
+/** A set as the screen numbers it: warm-ups are "W" and do not count. */
+export function setName(sets, si) {
+  if (sets[si].type === 'warmup') return 'the warm-up set';
+  return `set ${sets.slice(0, si + 1).filter((s) => s.type !== 'warmup').length}`;
+}
+
 export const removeAt = (list, index) => list.filter((_, i) => i !== index);
 export const replaceAt = (list, index, value) => list.map((x, i) => (i === index ? value : x));
 
@@ -273,6 +279,7 @@ function draftExercises(exercises) {
     exerciseId: ex.exerciseId, name: ex.name, muscle: ex.muscle, kind: ex.kind,
     restSec: Number.isFinite(Number(ex.restSec)) ? Math.max(0, Math.round(Number(ex.restSec))) : defaultRest(ex.kind),
     note: ex.note || '',
+    targetsAt: ex.targetsAt || null,
     sets: (ex.sets || []).map((s) => blankSet(s.type, { kg: s.kg ?? null, reps: s.reps ?? null, seconds: s.seconds ?? null })),
   }));
 }
@@ -295,6 +302,12 @@ export function startWorkout({ name = '', routine = null, now = new Date(), id =
  * `beforeStartedAt` (ISO) excludes the workout being looked at and anything after it.
  */
 export function previousSets(workouts, exerciseId, beforeStartedAt = null) {
+  const session = previousSession(workouts, exerciseId, beforeStartedAt);
+  return session ? session.sets : null;
+}
+
+/** The same, with when it was: { startedAt, sets } or null. */
+export function previousSession(workouts, exerciseId, beforeStartedAt = null) {
   let best = null;
   for (const w of visible(workouts)) {
     if (w.type !== 'workout' || !w.startedAt) continue;
@@ -302,7 +315,18 @@ export function previousSets(workouts, exerciseId, beforeStartedAt = null) {
     const ex = (w.exercises || []).find((x) => x.exerciseId === exerciseId && (x.sets || []).length);
     if (ex && (!best || w.startedAt > best.startedAt)) best = { startedAt: w.startedAt, sets: ex.sets };
   }
-  return best ? best.sets : null;
+  return best;
+}
+
+/**
+ * What an empty set suggests: the previous session's values, unless the routine's targets were changed
+ * after that session, in which case the targets win (the weight was raised on purpose).
+ */
+export function setHint(ex, set, session, prevSet) {
+  if (!ex.targetsAt || !session || ex.targetsAt <= session.startedAt) return prevSet;
+  const t = set.target || emptyTarget();
+  const p = prevSet || emptyTarget();
+  return { kg: t.kg ?? p.kg, reps: t.reps ?? p.reps, seconds: t.seconds ?? p.seconds };
 }
 
 /** Turns a draft into the diary entry: only ticked sets, empty exercises dropped. Null if nothing was done. */
@@ -352,11 +376,29 @@ export function editableWorkout(entry) {
   };
 }
 
+/**
+ * Every set of a past workout being edited counts, ticked or not, so a correction can never be dropped.
+ * Returns { draft, missing }; missing = { ei, si, field } is the first value to fill in or fix.
+ */
+export function completeAll(draft) {
+  let missing = null;
+  const exercises = draft.exercises.map((ex, ei) => ({
+    ...ex,
+    sets: ex.sets.map((set, si) => {
+      const r = completeSet({ ...set, target: emptyTarget() }, ex.kind, null);
+      if (r.missing && !missing) missing = { ei, si, field: r.missing };
+      return r.set;
+    }),
+  }));
+  return { draft: { ...draft, exercises }, missing };
+}
+
 /** Moves a workout to another local day (keeping its time of day) and sets its length in minutes. */
 export function withDateAndDuration(draft, date, durationMin) {
   const start = new Date(draft.startedAt);
   const [y, m, d] = String(date).split('-').map(Number);
-  const moved = new Date(y, m - 1, d, start.getHours(), start.getMinutes(), start.getSeconds());
+  // Same day: the start stays as it is, also when the phone is now in another time zone.
+  const moved = date === draft.date ? start : new Date(y, m - 1, d, start.getHours(), start.getMinutes(), start.getSeconds());
   const minutes = Math.max(0, Math.round(Number(durationMin) || 0));
   return { ...draft, date, startedAt: nowIso(moved), endedAt: nowIso(new Date(moved.getTime() + minutes * 60000)) };
 }
@@ -416,16 +458,25 @@ export function routineFromWorkout(entry, name, { now = nowIso(), id = newId() }
   };
 }
 
-/** Routine as edited (loose text values) to the saved shape. */
-export function cleanRoutine(routine, now = nowIso()) {
+/**
+ * Routine as edited (loose text values) to the saved shape. `before` is the saved routine: an exercise
+ * whose targets differ from it gets `targetsAt` = now (see setHint); renaming or reordering does not.
+ */
+export function cleanRoutine(routine, now = nowIso(), before = null) {
   return {
     ...routine,
     name: String(routine.name || '').trim(),
-    exercises: routine.exercises.map((ex) => ({
-      exerciseId: ex.exerciseId, name: ex.name, muscle: ex.muscle, kind: ex.kind,
-      restSec: Math.max(0, Math.round(Number(ex.restSec) || 0)), note: String(ex.note || '').trim(),
-      sets: ex.sets.map((s) => cleanSet(s, ex.kind)),
-    })),
+    exercises: routine.exercises.map((ex) => {
+      const sets = ex.sets.map((s) => cleanSet(s, ex.kind));
+      const text = JSON.stringify(sets);
+      const same = ((before && before.exercises) || []).find((x) => x.exerciseId === ex.exerciseId && JSON.stringify(x.sets) === text);
+      return {
+        exerciseId: ex.exerciseId, name: ex.name, muscle: ex.muscle, kind: ex.kind,
+        restSec: Math.max(0, Math.round(Number(ex.restSec) || 0)), note: String(ex.note || '').trim(),
+        targetsAt: same ? same.targetsAt || null : now,
+        sets,
+      };
+    }),
     createdAt: routine.createdAt || now,
     updatedAt: now,
   };

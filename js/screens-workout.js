@@ -3,8 +3,8 @@
 
 import { isValidDate, tombstone, toNum, visible } from './model.js';
 import {
-  commitWorkout, doneCount, editableWorkout, exerciseItem, exerciseSummary, finishWorkout, formatElapsed, formatSet, formatTime,
-  previousSets, restJustEnded, restRemaining, routineFromWorkout, startWorkout, statsLine, undoneCount, withDateAndDuration,
+  commitWorkout, completeAll, doneCount, editableWorkout, exerciseItem, exerciseSummary, finishWorkout, formatElapsed, formatSet, formatTime,
+  previousSession, restJustEnded, restRemaining, routineFieldId, routineFromWorkout, setName, startWorkout, statsLine, undoneCount, withDateAndDuration,
   muscleLabel,
 } from './workout.js';
 import { newRecords } from './progress.js';
@@ -46,6 +46,24 @@ function beep() {
       osc.stop(t0 + offset + 0.22);
     }
   } catch { /* ignore */ }
+}
+
+// ---------- a rest that ends while another screen is open ----------
+
+let restWatch = null;
+/** The workout screen counts the rest down itself; when it is left, this still says when the rest is over. */
+function watchRest(end) {
+  clearTimeout(restWatch);
+  if (!end || restRemaining(end, Date.now()) <= 0) return;
+  restWatch = setTimeout(() => {
+    const draft = store.getDraft('workout');
+    if (!draft || draft.restEndsAt !== end) return;
+    store.saveDraft('workout', { ...draft, restEndsAt: null }, { keep: true });
+    // Late because the phone slept: stay quiet, as the workout screen does.
+    if (Date.now() - end > 2500) return;
+    beep();
+    toast('Rest over');
+  }, end - Date.now());
 }
 
 // ---------- starting a workout ----------
@@ -150,7 +168,7 @@ SCREENS.workout = (params) => {
   const history = store.listEntries('workout').filter((w) => w.id !== state.draft.id);
   const prevCache = new Map();
   const prev = (exerciseId) => {
-    if (!prevCache.has(exerciseId)) prevCache.set(exerciseId, previousSets(history, exerciseId, state.draft.startedAt));
+    if (!prevCache.has(exerciseId)) prevCache.set(exerciseId, previousSession(history, exerciseId, state.draft.startedAt));
     return prevCache.get(exerciseId);
   };
 
@@ -158,7 +176,7 @@ SCREENS.workout = (params) => {
   const update = (fn) => {
     state.draft = fn(state.draft);
     if (edit) return;
-    if (!store.saveDraft('workout', state.draft) && !warned) {
+    if (!store.saveDraft('workout', state.draft, { keep: true }) && !warned) {
       warned = true;
       toast('This phone has no room left to save. Free some space, or this workout may be lost if you close the app.', { ms: 9000 });
     }
@@ -221,15 +239,14 @@ SCREENS.workout = (params) => {
 
   // ----- wake lock (live only) -----
   let sentinel = null;
-  let wakeSupported = true;
+  let left = false;
   async function wake() {
-    if (!('wakeLock' in navigator)) {
-      wakeSupported = false;
-      return;
-    }
+    if (!('wakeLock' in navigator)) return;
     if (document.visibilityState !== 'visible' || (sentinel && !sentinel.released)) return;
     try {
-      sentinel = await navigator.wakeLock.request('screen');
+      const lock = await navigator.wakeLock.request('screen');
+      if (left) lock.release().catch(() => {}); // the screen was closed while asking
+      else sentinel = lock;
     } catch { /* refused (e.g. low battery): the workout carries on */ }
   }
   const onVisible = () => {
@@ -238,12 +255,16 @@ SCREENS.workout = (params) => {
     tick();
   };
   if (!edit) {
+    clearTimeout(restWatch);
     const timer = setInterval(tick, 250);
     document.addEventListener('visibilitychange', onVisible);
     wake();
     queueMicrotask(tick);
     onLeave(() => {
+      left = true;
       clearInterval(timer);
+      const current = store.getDraft('workout'); // null once finished or discarded
+      if (current) watchRest(current.restEndsAt);
       document.removeEventListener('visibilitychange', onVisible);
       document.body.classList.remove('has-rest');
       if (sentinel) sentinel.release().catch(() => {});
@@ -310,13 +331,19 @@ SCREENS.workout = (params) => {
     if (!isValidDate(work.date)) errors.wdate = 'Choose a valid date.';
     if (minutes === null) errors.wdur = 'Enter the length in minutes.';
     if (!showErrors(errors, ['wdate', 'wdur'])) return;
-    const moved = withDateAndDuration(state.draft, work.date, minutes);
+    const { draft: complete, missing } = completeAll(state.draft);
+    if (missing) {
+      const cell = document.getElementById(routineFieldId(missing.ei, missing.si, missing.field));
+      cell?.setAttribute('aria-invalid', 'true');
+      cell?.focus({ preventScroll: true });
+      cell?.scrollIntoView({ block: 'center' });
+      return toast(`Fill in ${setName(complete.exercises[missing.ei].sets, missing.si)} of ${complete.exercises[missing.ei].name}, or remove it.`, { ms: 7000 });
+    }
+    const moved = withDateAndDuration(complete, work.date, minutes);
     const entry = finishWorkout(moved, new Date());
-    if (!entry) return toast('A workout needs at least one ticked set. To remove it altogether, delete it instead.', { ms: 7000 });
+    if (!entry) return toast('A workout needs at least one set. To remove it altogether, delete it instead.', { ms: 7000 });
     if (!(await confirmDialog({ title: 'Save changes?', message: 'The workout is replaced with this version.', confirmLabel: 'Save' }))) return;
-    if (!store.putEntries(entry.date, [entry])) return toast(NO_ROOM);
-    // Moved to another day: the old day keeps a tombstone so the move syncs.
-    if (entry.date !== work.original.date) store.putEntries(work.original.date, [tombstone(work.original)]);
+    if (!store.moveEntry(work.original, entry)) return toast(NO_ROOM);
     app.guard = null;
     toast('Workout saved.');
     finishToHome('workouts');
@@ -339,7 +366,8 @@ SCREENS.workout = (params) => {
       : [
         h('button', { type: 'button', class: 'btn primary wide finish-row', onClick: finishLive }, 'Finish workout'),
         h('button', { type: 'button', class: 'discard', onClick: discard }, 'Discard workout'),
-        wakeSupported ? null : h('p', { class: 'hint' }, 'Keep the screen on: the timer cannot sound while the phone is locked.'),
+        // Always shown: some iPhones accept the request to stay awake and lock all the same.
+        h('p', { class: 'hint' }, 'The timer cannot sound while the phone is locked, and the silent switch may mute it.'),
       ],
     edit ? null : [announce, restBar],
   );

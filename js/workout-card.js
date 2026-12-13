@@ -6,7 +6,7 @@
 //   mode: 'live' | 'edit' | 'routine',
 //   get(): the draft/routine being edited (has .exercises),
 //   update(fn): replaces it with fn(old) and saves it where it belongs,
-//   prev(exerciseId): the previous session's sets for that exercise, or null,
+//   prev(exerciseId): the previous session { startedAt, sets } with that exercise, or null,
 //   redrawAll(focusKey?): re-render every card (order changed, exercise added/removed),
 //   onSetDone?(exercise): called after a set was ticked (the live screen starts the rest timer),
 // }
@@ -15,7 +15,7 @@ import { confirmDialog, fill, h, toast } from './ui.js';
 import { selectEl } from './shell.js';
 import {
   REST_OPTIONS, formatRest, formatSet, formatTime, inputText, matchPrevious, moveItem, nextSet, numText, patchExercise,
-  patchSet, removeAt, routineFieldId, completeSet, fieldValue,
+  patchSet, removeAt, routineFieldId, completeSet, fieldValue, setHint, setName,
 } from './workout.js';
 
 const FIELD_NAMES = { kg: 'weight', reps: 'reps', seconds: 'time' };
@@ -29,12 +29,14 @@ function placeholderText(field, set, prev) {
 export function exerciseCard(ctx, ei) {
   const card = h('section', { class: 'ex-card' });
   const routine = ctx.mode === 'routine';
+  // Only a workout being done has ticks. In a past one every set counts and can be corrected directly.
+  const live = ctx.mode === 'live';
 
   function draw(focusKey = null, invalid = null) {
     const draft = ctx.get();
     const ex = draft.exercises[ei];
     if (!ex) return;
-    const prevSets = routine ? null : ctx.prev(ex.exerciseId);
+    const session = routine ? null : ctx.prev(ex.exerciseId);
     const last = draft.exercises.length - 1;
 
     card.setAttribute('aria-label', ex.name);
@@ -59,10 +61,10 @@ export function exerciseCard(ctx, ei) {
       head('Set'),
       routine ? null : head('Previous'),
       ex.kind === 'time' ? head('Time') : [head(kgHead), head('Reps')],
-      routine ? null : head('✓'),
+      live ? head('✓') : null,
     );
 
-    const rows = ex.sets.map((set, si) => setRow(ex, set, si, prevSets, invalid));
+    const rows = ex.sets.map((set, si) => setRow(ex, set, si, session, invalid));
 
     fill(card,
       h('div', { class: 'ex-head' }, h('h2', {}, ex.name), tools),
@@ -70,7 +72,7 @@ export function exerciseCard(ctx, ei) {
         h('div', { class: 'field' }, h('label', { for: `ex${ei}-rest` }, 'Rest'), restSel),
         h('div', { class: 'field' }, h('label', { for: `ex${ei}-note` }, 'Note'), note),
       ),
-      h('div', { class: `sets-${routine ? 'routine' : 'live'} kind-${ex.kind}`, role: 'group', 'aria-label': `${ex.name} sets` }, header, rows),
+      h('div', { class: `sets-${ctx.mode} kind-${ex.kind}`, role: 'group', 'aria-label': `${ex.name} sets` }, header, rows),
       h('div', { class: 'set-actions' },
         h('button', { type: 'button', class: 'btn small', id: `e${ei}-addset`, 'data-key': 'add-set', onClick: addSet }, '+ Add set'),
         ex.sets.length ? h('button', { type: 'button', class: 'btn small', 'data-key': 'remove-set', onClick: removeLastSet }, '− Remove last set') : null,
@@ -87,8 +89,9 @@ export function exerciseCard(ctx, ei) {
     }
   }
 
-  function setRow(ex, set, si, prevSets, invalid) {
-    const prev = routine ? null : matchPrevious(prevSets, ex.sets, si);
+  function setRow(ex, set, si, session, invalid) {
+    const prev = session ? matchPrevious(session.sets, ex.sets, si) : null;
+    const hint = live ? setHint(ex, set, session, prev) : null;
     const n = si + 1;
     const warm = set.type === 'warmup';
     const input = (field, aria, extra = {}) => {
@@ -97,9 +100,9 @@ export function exerciseCard(ctx, ei) {
         id, type: 'text', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'done',
         inputmode: field === 'kg' ? 'decimal' : field === 'reps' ? 'numeric' : null,
         'aria-label': `${ex.name} set ${n} ${aria}`,
-        placeholder: routine ? (field === 'seconds' ? '0:00' : field) : placeholderText(field, set, prev),
+        placeholder: live ? placeholderText(field, set, hint) : field === 'seconds' ? '0:00' : field,
         value: field === 'seconds' && typeof set[field] === 'number' ? formatTime(set[field]) : inputText(set[field]),
-        readonly: !!set.done,
+        readonly: live && !!set.done,
         'aria-invalid': invalid && invalid.si === si && invalid.field === field ? 'true' : null,
         onInput: (ev) => {
           ev.target.removeAttribute('aria-invalid');
@@ -119,12 +122,12 @@ export function exerciseCard(ctx, ei) {
     const inputs = ex.kind === 'time'
       ? [input('seconds', 'time (seconds or minutes:seconds)')]
       : [input('kg', ex.kind === 'bodyweight' ? 'added weight in kg' : 'weight in kg'), input('reps', 'reps')];
-    const tick = routine ? null : h('button', {
+    const tick = !live ? null : h('button', {
       type: 'button', class: 'tick', 'data-key': `s${si}-tick`, 'aria-pressed': set.done ? 'true' : 'false',
       'aria-label': `${ex.name} set ${n}: mark as done`,
-      onClick: () => toggle(si, prev),
+      onClick: () => toggle(si, hint),
     }, '✓');
-    return h('div', { class: `set-row${set.done ? ' done' : ''}` },
+    return h('div', { class: `set-row${live && set.done ? ' done' : ''}` },
       typeBtn,
       routine ? null : h('span', { class: 'set-prev' }, h('span', { class: 'visually-hidden' }, 'Previous: '), prev ? formatSet(prev, ex.kind) : '–'),
       inputs,
@@ -133,7 +136,7 @@ export function exerciseCard(ctx, ei) {
   }
 
   // Typing does not re-render, so these read the current values from the draft, never from the render's closure.
-  function toggle(si, prev) {
+  function toggle(si, hint) {
     const ex = ctx.get().exercises[ei];
     const set = ex.sets[si];
     if (set.done) {
@@ -141,10 +144,10 @@ export function exerciseCard(ctx, ei) {
       draw(`s${si}-tick`);
       return;
     }
-    const r = completeSet(set, ex.kind, prev);
+    const r = completeSet(set, ex.kind, hint);
     if (r.missing) {
       draw(null, { si, field: r.missing });
-      toast(`Enter the ${FIELD_NAMES[r.missing]} for set ${si + 1}.`);
+      toast(`Enter the ${FIELD_NAMES[r.missing]} for ${setName(ex.sets, si)}.`);
       return;
     }
     ctx.update((d) => patchSet(d, ei, si, r.set));
@@ -153,11 +156,11 @@ export function exerciseCard(ctx, ei) {
   }
 
   function addSet() {
-    // In a routine the copied values are real targets; while training they are only placeholders.
+    // While training the copied values are only placeholders; in a routine or a past workout they are real.
     const fresh = (sets) => {
       const set = nextSet(sets);
       const last = sets[sets.length - 1];
-      return routine && last ? { ...set, kg: last.kg, reps: last.reps, seconds: last.seconds } : set;
+      return !live && last ? { ...set, kg: last.kg, reps: last.reps, seconds: last.seconds } : set;
     };
     ctx.update((d) => patchExercise(d, ei, { sets: [...d.exercises[ei].sets, fresh(d.exercises[ei].sets)] }));
     draw('add-set');
@@ -168,15 +171,15 @@ export function exerciseCard(ctx, ei) {
   async function removeLastSet() {
     const ex = ctx.get().exercises[ei];
     const set = ex.sets[ex.sets.length - 1];
-    if (set.done && !(await confirmDialog({ title: 'Remove this set?', message: `Set ${ex.sets.length} of ${ex.name} is ticked as done.`, confirmLabel: 'Remove', danger: true }))) return;
+    if (set.done && !(await confirmDialog({ title: 'Remove this set?', message: live ? `Set ${ex.sets.length} of ${ex.name} is ticked as done.` : `Set ${ex.sets.length} of ${ex.name} goes when you save.`, confirmLabel: 'Remove', danger: true }))) return;
     ctx.update((d) => patchExercise(d, ei, { sets: removeAt(d.exercises[ei].sets, d.exercises[ei].sets.length - 1) }));
     draw('add-set');
   }
 
   async function removeExercise() {
     const ex = ctx.get().exercises[ei];
-    const needsAsk = routine || ex.sets.some((s) => s.done);
-    if (needsAsk && !(await confirmDialog({ title: `Remove ${ex.name}?`, message: routine ? 'It is taken out of this routine.' : 'Its ticked sets will not be saved.', confirmLabel: 'Remove', danger: true }))) return;
+    const needsAsk = !live || ex.sets.some((s) => s.done);
+    if (needsAsk && !(await confirmDialog({ title: `Remove ${ex.name}?`, message: routine ? 'It is taken out of this routine.' : live ? 'Its ticked sets will not be saved.' : 'It goes from this workout when you save.', confirmLabel: 'Remove', danger: true }))) return;
     ctx.update((d) => ({ ...d, exercises: removeAt(d.exercises, ei) }));
     ctx.redrawAll('add-exercise');
   }

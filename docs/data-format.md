@@ -115,7 +115,7 @@ The other lists follow the same rules (unique `id`, `createdAt`, `updatedAt`, to
 {
   "exercises": [ { "id": "…", "name": "Landmine press", "muscle": "shoulders", "equipment": "barbell", "kind": "weight" } ],
   "routines": [ { "id": "…", "name": "Push day",
-    "exercises": [ { "exerciseId": "…", "name": "…", "muscle": "…", "kind": "weight", "restSec": 120, "note": "",
+    "exercises": [ { "exerciseId": "…", "name": "…", "muscle": "…", "kind": "weight", "restSec": 120, "note": "", "targetsAt": "2026-11-01T09:00:00.000Z",
                      "sets": [ { "type": "normal", "kg": 80, "reps": 8, "seconds": null } ] } ] } ],
   "recipes": [ { "id": "…", "name": "Lentil soup", "servings": 4, "method": "",
     "ingredients": [ { "foodId": null, "name": "Lentils", "group": "legumes", "grams": 300,
@@ -123,7 +123,8 @@ The other lists follow the same rules (unique `id`, `createdAt`, `updatedAt`, to
 }
 ```
 
-Set values in a routine are targets and may be `null`. Ingredient values are totals for the whole recipe.
+Set values in a routine are targets and may be `null`. `targetsAt` is when an exercise's targets last changed
+(or `null`): they are suggested in the next workout only if they are newer than the last session. Ingredient values are totals for the whole recipe.
 
 `source` of a food: `starter` (built-in approximate values), `own` (typed in), `off` (from Open Food Facts,
 checked by the user before saving).

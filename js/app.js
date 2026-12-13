@@ -115,6 +115,8 @@ function refreshHome() {
   if ((top === 'home' || top === 'workouts') && !document.querySelector('dialog[open]')) render({ keepScroll: true });
 }
 
+const LOGGING_SCREENS = ['add', 'amount', 'scan', 'recipeEat'];
+
 function startSyncing() {
   if (syncStarted) return;
   syncStarted = true;
@@ -130,8 +132,14 @@ function startSyncing() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (app.followToday && app.date !== dateStr()) {
+      const old = app.date;
       app.date = dateStr();
-      refreshHome();
+      const top = app.stack[app.stack.length - 1];
+      // Left open overnight on "Add to breakfast": it would save to yesterday while saying Today.
+      if (LOGGING_SCREENS.includes(top.name) && top.params.date === old && !document.querySelector('dialog[open]')) {
+        finishToHome('diary');
+        toast('It is a new day: the diary is now on today.');
+      } else refreshHome();
     }
     scheduleSync(300);
   });
@@ -629,7 +637,8 @@ SCREENS.entry = ({ id, date }) => {
     queueMicrotask(() => { app.stack.pop(); render(); });
     return h('div', { class: 'screen' });
   }
-  let lastGrams = original.grams;
+  // Amounts rescale from these values, not from the rounded ones on screen, so a mistyped amount is harmless.
+  let base = original;
 
   const ctl = {
     name: h('input', { id: 'name', type: 'text', autocomplete: 'off', value: original.name }),
@@ -647,13 +656,18 @@ SCREENS.entry = ({ id, date }) => {
   ctl.grams.addEventListener('change', () => {
     const g = toNum(ctl.grams.value);
     if (!g) return;
-    const scaled = rescaleEntry({ ...original, grams: lastGrams, kcal: toNum(ctl.kcal.value) || 0, protein: toNum(ctl.protein.value) || 0, carbs: toNum(ctl.carbs.value) || 0, fat: toNum(ctl.fat.value) || 0 }, g);
+    const scaled = rescaleEntry(base, g);
     ctl.kcal.value = String(scaled.kcal);
     ctl.protein.value = String(scaled.protein);
     ctl.carbs.value = String(scaled.carbs);
     ctl.fat.value = String(scaled.fat);
-    lastGrams = scaled.grams;
   });
+  // A value typed by hand becomes part of what the next change of amount starts from.
+  for (const c of [ctl.kcal, ctl.protein, ctl.carbs, ctl.fat]) {
+    c.addEventListener('input', () => {
+      base = { ...base, grams: toNum(ctl.grams.value) || base.grams, kcal: toNum(ctl.kcal.value) || 0, protein: toNum(ctl.protein.value) || 0, carbs: toNum(ctl.carbs.value) || 0, fat: toNum(ctl.fat.value) || 0 };
+    });
+  }
 
   const read = () => ({
     ...original,
@@ -685,7 +699,7 @@ SCREENS.entry = ({ id, date }) => {
 
   async function remove() {
     if (!(await confirmDialog({ title: `Delete “${original.name}”?`, message: 'It will be removed from this day.', confirmLabel: 'Delete', danger: true }))) return;
-    store.putEntries(date, [tombstone(original)]);
+    if (!store.putEntries(date, [tombstone(original)])) return toast('This phone has no room left to save. Nothing was changed.');
     toast('Deleted.');
     finishToHome();
   }
@@ -948,6 +962,7 @@ SCREENS.settings = () => {
     h('section', { class: 'block' },
       h('h2', {}, 'About'),
       h('p', { class: 'hint' }, 'Morso 0.4 · food diary with recipes, water and fasting, workout log and progress charts. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
+      h('p', { class: 'hint' }, `Space used on this phone: ${fmt(store.usedChars() / 1e6)} of about 5 million characters.`),
       storage ? null : h('p', { class: 'notice', role: 'alert' }, 'This browser is blocking storage, so nothing will be kept after you close the app.'),
     ),
   );
@@ -962,6 +977,8 @@ window.addEventListener('unhandledrejection', (ev) => {
 
 render();
 startSyncing();
+// Full storage refuses every save, so say it long before: moving old days off the phone needs an update of the app.
+if (store.usedChars() > 1.8e6) toast('The space for Morso on this phone is filling up. Ask Claude to move the old days off it.', { ms: 9000 });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

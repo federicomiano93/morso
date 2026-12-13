@@ -136,8 +136,10 @@ SCREENS.fastEdit = ({ running = false, id, date }) => {
 
   async function save() {
     const errors = {};
-    const startedAt = fromLocalInput(startInput.value);
-    const endedAt = running ? nowIso() : fromLocalInput(endInput.value);
+    // A time left as it was keeps its exact value: in the hour repeated in autumn the text alone is ambiguous.
+    const exact = (input, iso) => (input.value === toLocalInput(iso) ? iso : fromLocalInput(input.value));
+    const startedAt = exact(startInput, base.startedAt);
+    const endedAt = running ? nowIso() : exact(endInput, base.endedAt);
     if (!startedAt) errors.fstart = 'Enter a start time that exists (not one skipped when the clocks changed).';
     if (!endedAt) errors.fend = 'Enter an end time that exists (not one skipped when the clocks changed).';
     if (startedAt && endedAt) {
@@ -151,9 +153,7 @@ SCREENS.fastEdit = ({ running = false, id, date }) => {
       if (!store.saveDraft('fast', { ...draft, startedAt, targetH })) return toast(NO_ROOM);
     } else {
       const entry = finishFast({ ...original, startedAt, targetH }, endedAt);
-      if (!store.putEntries(entry.date, [entry])) return toast(NO_ROOM);
-      // Moved to another day: the old day keeps a tombstone so the move syncs.
-      if (entry.date !== original.date) store.putEntries(original.date, [tombstone(original)]);
+      if (!store.moveEntry(original, entry)) return toast(NO_ROOM);
     }
     app.guard = null;
     toast('Fast saved.');
