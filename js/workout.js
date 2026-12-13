@@ -195,34 +195,33 @@ export function cleanSet(set, kind, { fillZero = false } = {}) {
 
 /**
  * What a set would hold if ticked now: typed value, else the previous session's, else the target.
- * Returns the ticked set, or `missing` naming the first field the user must fill in.
+ * Returns the ticked set, or `missing` naming the first field the user must fix or fill in. Text that
+ * was typed but is not a valid number is never replaced silently by a placeholder.
  */
 export function completeSet(set, kind, prev) {
-  const pick = (field) => {
-    const typed = fieldValue(field, set[field]);
-    if (typed !== null && String(set[field]).trim() !== '') return typed;
-    const old = prev ? fieldValue(field, prev[field]) : null;
-    if (old !== null) return old;
-    return fieldValue(field, set.target && set.target[field]);
-  };
-  const kg = pick('kg');
-  const reps = pick('reps');
-  const seconds = pick('seconds');
-  let missing = null;
-  if (kind === 'time') {
-    if (!seconds) missing = 'seconds';
-  } else if (kind === 'bodyweight') {
-    if (!reps) missing = 'reps';
-  } else if (kg === null) missing = 'kg';
-  else if (!reps) missing = 'reps';
-  if (missing) return { set, missing };
-  const next = { ...set, done: true };
-  if (kind === 'time') next.seconds = seconds;
-  else {
-    next.reps = reps;
-    next.kg = kind === 'bodyweight' ? (kg > 0 ? kg : null) : kg;
+  const fields = kind === 'time' ? ['seconds'] : ['kg', 'reps'];
+  const vals = {};
+  for (const f of fields) {
+    const raw = set[f];
+    const typed = raw !== null && raw !== undefined && String(raw).trim() !== '';
+    let v;
+    if (typed) {
+      v = fieldValue(f, raw);
+      if (v === null) return { set, missing: f };
+    } else {
+      v = prev ? fieldValue(f, prev[f]) : null;
+      if (v === null) v = fieldValue(f, set.target && set.target[f]);
+    }
+    vals[f] = v;
   }
-  return { set: next, missing: null };
+  if (kind === 'time') {
+    if (!vals.seconds) return { set, missing: 'seconds' };
+    return { set: { ...set, done: true, seconds: vals.seconds }, missing: null };
+  }
+  if (kind !== 'bodyweight' && vals.kg === null) return { set, missing: 'kg' };
+  if (!vals.reps) return { set, missing: 'reps' };
+  const kg = kind === 'bodyweight' ? (vals.kg > 0 ? vals.kg : null) : vals.kg;
+  return { set: { ...set, done: true, kg, reps: vals.reps }, missing: null };
 }
 
 /** The previous session's set that lines up with set `index` (warm-ups with warm-ups, normal with normal, by position). */
@@ -253,6 +252,13 @@ export function moveItem(list, index, delta) {
 
 export const removeAt = (list, index) => list.filter((_, i) => i !== index);
 export const replaceAt = (list, index, value) => list.map((x, i) => (i === index ? value : x));
+
+/** Immutable updates of one exercise / one set inside a draft or routine. */
+export const patchExercise = (draft, ei, patch) => ({ ...draft, exercises: replaceAt(draft.exercises, ei, { ...draft.exercises[ei], ...patch }) });
+export const patchSet = (draft, ei, si, patch) => {
+  const ex = draft.exercises[ei];
+  return patchExercise(draft, ei, { sets: replaceAt(ex.sets, si, { ...ex.sets[si], ...patch }) });
+};
 
 export const doneCount = (draft) => draft.exercises.reduce((n, ex) => n + ex.sets.filter((s) => s.done).length, 0);
 export const undoneCount = (draft) => draft.exercises.reduce((n, ex) => n + ex.sets.filter((s) => !s.done).length, 0);

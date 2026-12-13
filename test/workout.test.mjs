@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStore, memoryStorage } from '../js/store.js';
 import { CATALOGUE } from '../js/exercise-catalogue.js';
 import {
-  MUSCLES, allExercises, blankSet, cleanRoutine, commitWorkout, completeSet, editableWorkout, exerciseItem, exerciseSummary,
+  MUSCLES, allExercises, patchExercise, patchSet, blankSet, cleanRoutine, commitWorkout, completeSet, editableWorkout, exerciseItem, exerciseSummary,
   finishWorkout, formatElapsed, formatRest, formatSet, formatTime, matchPrevious, moveItem, nextSet, parseTime,
   previousSets, recentExerciseIds, restJustEnded, restRemaining, routineErrorOrder, routineFromWorkout,
   searchExercises, startWorkout, statsLine, undoneCount, validateExercise, validateRoutine, withDateAndDuration, workoutStats,
@@ -391,4 +391,20 @@ test('changing the date and duration moves the workout and keeps its time of day
   assert.equal(d.date, '2026-11-03');
   assert.equal((new Date(d.endedAt) - start) / 60000, 45);
   assert.equal((new Date(withDateAndDuration({ startedAt: d.startedAt }, '2026-11-03', -5).endedAt) - start), 0);
+});
+
+test('typed text that is not a number is never replaced silently by a placeholder', () => {
+  const prev = { kg: 70, reps: 8 };
+  assert.equal(completeSet({ ...blankSet(), kg: 'abc', reps: '5' }, 'weight', prev).missing, 'kg');
+  assert.equal(completeSet({ ...blankSet(), kg: '60', reps: 'x' }, 'weight', prev).missing, 'reps');
+  assert.equal(completeSet({ ...blankSet(), kg: '60' }, 'weight', prev).set.reps, 8, 'empty fields still take the previous value');
+});
+
+test('patchSet and patchExercise leave the original untouched', () => {
+  const d = draftWith([blankSet(), blankSet()]);
+  const next = patchSet(d, 0, 1, { kg: '5' });
+  assert.equal(d.exercises[0].sets[1].kg, null);
+  assert.equal(next.exercises[0].sets[1].kg, '5');
+  assert.equal(patchExercise(d, 0, { note: 'x' }).exercises[0].note, 'x');
+  assert.equal(d.exercises[0].note, '');
 });
