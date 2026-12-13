@@ -33,6 +33,12 @@ come from a built-in catalogue (`js/exercise-catalogue.js`, loaded only when you
 Files: `js/workout.js` (pure logic), `js/workout-card.js` (exercise card), `js/screens-*.js` (screens),
 `js/shell.js` (navigation shared by all screens). Data shapes are in [docs/data-format.md](docs/data-format.md).
 
+## Weekly summary
+
+`npm run summary` reads `../data` (a clone of `morso-data`) and writes `summaries/` there: one Markdown file per week
+and an index, so Claude can judge the weeks without rereading every day. How Claude should use them is in
+[docs/analysis-guide.md](docs/analysis-guide.md).
+
 ## Sync and the token
 
 The app saves to the phone first and syncs to `morso-data` in the background through the GitHub REST API.
