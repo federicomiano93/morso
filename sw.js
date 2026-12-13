@@ -5,7 +5,7 @@
 // launch. Only this site's own files are cached: GitHub and Open Food Facts requests go straight to the
 // network and are never stored.
 
-const VERSION = '01be77874c1e';
+const VERSION = '10be14a7e061';
 const CACHE = `morso-${VERSION}`;
 const SHELL = [
   './',

@@ -27,7 +27,8 @@ function drawEan13(code, { unit = 3, height = 120, noise = 0 } = {}) {
   return { grey, width, height };
 }
 
-const context = vm.createContext({});
+const warnings = [];
+const context = vm.createContext({ console: { warn: (m) => warnings.push(m), log() {}, error() {} } });
 vm.runInContext(`var self = this; ${source}`, context);
 const read = createReader(context.ZXing);
 
@@ -50,6 +51,7 @@ test('a frame without a barcode gives nothing, and does not break the next one',
   assert.equal(read(new Uint8ClampedArray(300 * 100).fill(128), 300, 100), null);
   const { grey, width, height } = drawEan13('8076800195057');
   assert.equal(read(grey, width, height), '8076800195057');
+  assert.deepEqual(warnings, [], 'a frame without a code is normal and must not fill the log');
 });
 
 test('typed numbers: spaces are fine, wrong length or checksum is refused', () => {
