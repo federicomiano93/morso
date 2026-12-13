@@ -18,17 +18,18 @@ const normal = (code) => String(code || '').padStart(13, '0');
 export const findByBarcode = (foods, code) => (foods || []).find((f) => f && !f.deleted && f.barcode && normal(f.barcode) === normal(code)) || null;
 
 export function createReader(ZXing) {
-  const { BarcodeFormat, DecodeHintType, MultiFormatReader, BinaryBitmap, HybridBinarizer, RGBLuminanceSource } = ZXing;
-  const reader = new MultiFormatReader();
-  reader.setHints(new Map([
+  const { BarcodeFormat, DecodeHintType, MultiFormatOneDReader, BinaryBitmap, HybridBinarizer, RGBLuminanceSource } = ZXing;
+  const hints = new Map([
     [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A]],
     [DecodeHintType.TRY_HARDER, true],
-  ]));
+  ]);
+  // The one-dimensional reader directly: the general one logs a warning for every frame without a code.
+  const reader = new MultiFormatOneDReader(hints);
   /** Read one greyscale frame (one byte per pixel). Returns the digits or null. */
   return (grey, width, height) => {
     try {
       const bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(grey, width, height)));
-      return parseBarcode(reader.decodeWithState(bitmap).getText());
+      return parseBarcode(reader.decode(bitmap, hints).getText());
     } catch {
       return null; // nothing readable in this frame: normal, the next one is tried
     }
@@ -88,9 +89,10 @@ export function startScanner(video, { onCode, onError, onReady = () => {} }) {
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
-    if (stream) stream.getTracks().forEach((t) => t.stop());
+    if (!stream) return;
+    stream.getTracks().forEach((t) => t.stop());
+    if (video.srcObject === stream) video.srcObject = null; // a newer scan may already own the element
     stream = null;
-    video.srcObject = null;
   };
 
   (async () => {
