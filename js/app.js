@@ -10,6 +10,7 @@ import { createSync } from './sync.js';
 import { parseClaudeBlock } from './claude-import.js';
 import { searchOff } from './off.js';
 import { confirmDialog, fill, h, promptDialog, toast } from './ui.js';
+import { GLASS_ML, addWater, waterMl } from './daily.js';
 import {
   GROUP_OPTIONS, SCREENS, app, dateLabel, field, finishToHome, fmt, go, header, numInput, openIn, render, replaceTop,
   selectEl, showErrors, storage, store,
@@ -19,6 +20,8 @@ import './screens-workout.js';
 import './screens-exercises.js';
 import './screens-routine.js';
 import './screens-progress.js';
+import { recipeMeta } from './screens-recipes.js';
+import { fastingCard } from './screens-fasting.js';
 import './screens-barcode.js';
 
 // ---------- sync ----------
@@ -200,6 +203,7 @@ SCREENS.home = () => {
                   ),
                   h('span', { class: 'row-meta' },
                     `${fmt(e.grams)} g · ${groupLabel(e.group)}`,
+                    e.recipeName ? ` · from ${e.recipeName}` : '',
                     settings.showCalories ? ` · ${Math.round(e.kcal)} kcal` : '',
                   ),
                 ),
@@ -240,13 +244,39 @@ SCREENS.home = () => {
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Next day', onClick: () => setDate(addDays(date, 1)) }, '›'),
     ),
     summary,
+    waterCard(date),
     MEALS.map(mealSection),
+    date === dateStr() ? fastingCard({ onChange: () => render({ keepScroll: true }) }) : null,
     h('nav', { class: 'footer-links', 'aria-label': 'More' },
-      h('button', { type: 'button', class: 'btn', onClick: () => go('foods') }, 'My foods & meals'),
+      h('button', { type: 'button', class: 'btn', onClick: () => go('foods') }, 'My foods, meals & recipes'),
       h('button', { type: 'button', class: 'btn', onClick: () => go('paste', { date }) }, 'Paste from Claude'),
     ),
   );
 };
+
+/** Water for the viewed day: a counter with its own undo, so it saves at once. Updates in place to keep focus and scroll. */
+function waterCard(date) {
+  const label = h('span', { class: 'water-ml', id: 'water-ml' });
+  const minus = h('button', { type: 'button', class: 'btn small', 'aria-label': 'Take one glass back', onClick: () => change(-GLASS_ML) }, '−');
+  const plus = h('button', { type: 'button', class: 'btn small primary', onClick: () => change(GLASS_ML) }, `+ Glass (${GLASS_ML} ml)`);
+  const draw = () => {
+    const ml = waterMl(store.getDay(date).entries);
+    label.textContent = `Water ${ml.toLocaleString('en-GB')} ml`;
+    minus.disabled = ml <= 0;
+  };
+  function change(delta) {
+    const entries = store.getDay(date).entries;
+    const next = addWater(entries, date, delta);
+    if (next.ml === waterMl(entries)) return;
+    if (!store.putEntries(date, [next])) return toast('This phone has no room left to save. Nothing was changed.');
+    draw();
+    if (minus.disabled && document.activeElement === minus) plus.focus();
+  }
+  draw();
+  return h('section', { class: 'water', 'aria-label': 'Water' },
+    h('div', { 'aria-live': 'polite' }, label),
+    h('div', { class: 'water-actions' }, plus, minus));
+}
 
 async function saveAsMeal(meal, list) {
   const name = await promptDialog({
@@ -262,7 +292,9 @@ async function saveAsMeal(meal, list) {
 
 // ---------- ADD ----------
 
-SCREENS.add = ({ date, meal }) => {
+SCREENS.add = ({ date, meal, pick = null }) => {
+  // `pick` = choosing an ingredient for a recipe: no meal, no saved meals, no copying from yesterday.
+  const amountParams = (food) => (pick ? { food, pick } : { food, date, meal });
   const results = h('div', { id: 'add-results' });
   const online = h('div', { id: 'add-online', 'aria-live': 'polite' });
   let query = '';
@@ -270,7 +302,7 @@ SCREENS.add = ({ date, meal }) => {
 
   const foodButton = (f, extra) =>
     h('li', {},
-      h('button', { type: 'button', class: 'row', onClick: () => go('amount', { food: f, date, meal }) },
+      h('button', { type: 'button', class: 'row', onClick: () => go('amount', amountParams(f)) },
         h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, f.name), f.favourite ? h('span', { class: 'star', role: 'img', 'aria-label': 'favourite' }, '★') : null),
         h('span', { class: 'row-meta' }, `${groupLabel(f.group)} · ${f.per100 && f.per100.kcal !== null ? Math.round(f.per100.kcal) : '?'} kcal/100 g${extra || ''}`),
       ),
@@ -283,24 +315,36 @@ SCREENS.add = ({ date, meal }) => {
     const lib = store.getLibrary();
     if (query.trim()) {
       const found = searchFoods(lib.foods, query).slice(0, 40);
-      const meals = visible(lib.meals).filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()));
+      const q = query.trim().toLowerCase();
+      const meals = pick ? [] : visible(lib.meals).filter((m) => m.name.toLowerCase().includes(q));
+      const recipes = pick ? [] : visible(lib.recipes).filter((r) => r.name.toLowerCase().includes(q));
       fill(results, 
+        section('Recipes', recipes.map((r) => recipeButton(r))),
         section('Saved meals', meals.map((m) => mealButton(m))),
         section('My foods', found.map((f) => foodButton(f))),
-        !found.length && !meals.length ? h('p', { class: 'empty' }, 'No match in your foods. Try Open Food Facts below, or create the food yourself.') : null,
+        !found.length && !meals.length && !recipes.length ? h('p', { class: 'empty' }, 'No match in your foods. Try Open Food Facts below, or create the food yourself.') : null,
       );
       return;
     }
-    const yesterday = store.getDay(addDays(date, -1));
-    const yList = visible(yesterday.entries).filter((e) => e.meal === meal && (!e.type || e.type === 'food'));
+    const yList = pick ? [] : visible(store.getDay(addDays(date, -1)).entries).filter((e) => e.meal === meal && (!e.type || e.type === 'food'));
     fill(results, 
       yList.length
         ? h('button', { type: 'button', class: 'btn wide', onClick: () => copyFromYesterday(yList) }, `Copy yesterday's ${mealLabel(meal).toLowerCase()} (${yList.length})`)
         : null,
-      section('Saved meals', visible(lib.meals).sort((a, b) => a.name.localeCompare(b.name)).map((m) => mealButton(m))),
+      pick ? null : section('Recipes', visible(lib.recipes).sort((a, b) => a.name.localeCompare(b.name)).map((r) => recipeButton(r))),
+      pick ? null : section('Saved meals', visible(lib.meals).sort((a, b) => a.name.localeCompare(b.name)).map((m) => mealButton(m))),
       section('Favourites', favouriteFoods(lib.foods).map((f) => foodButton(f))),
       section('Recent', recentFoods(lib.foods).map((f) => foodButton(f))),
       h('p', { class: 'hint' }, 'Type to search your foods, or search Open Food Facts for packaged products.'),
+    );
+  }
+
+  function recipeButton(r) {
+    return h('li', {},
+      h('button', { type: 'button', class: 'row', onClick: () => go('recipeEat', { id: r.id, date, meal }) },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, r.name), h('span', { class: 'badge' }, 'recipe')),
+        h('span', { class: 'row-meta' }, recipeMeta(r)),
+      ),
     );
   }
 
@@ -365,16 +409,16 @@ SCREENS.add = ({ date, meal }) => {
   drawLocal();
 
   return h('div', { class: 'screen' },
-    header(`Add to ${mealLabel(meal).toLowerCase()}`, { home: true }),
-    h('p', { class: 'sub' }, dateLabel(date)),
+    header(pick ? 'Add ingredient' : `Add to ${mealLabel(meal).toLowerCase()}`, { home: !pick }),
+    h('p', { class: 'sub' }, pick ? 'Choose a food, then say how many grams the whole recipe uses.' : dateLabel(date)),
     h('div', { class: 'field' },
       h('label', { for: 'q', class: 'visually-hidden' }, 'Search foods'),
       search,
     ),
     h('div', { class: 'row-actions' },
-      h('button', { type: 'button', class: 'btn', onClick: () => go('scan', { date, meal }) }, 'Scan barcode'),
+      h('button', { type: 'button', class: 'btn', onClick: () => go('scan', pick ? { pick } : { date, meal }) }, 'Scan barcode'),
       h('button', { type: 'button', class: 'btn', onClick: searchOnline }, 'Search Open Food Facts'),
-      h('button', { type: 'button', class: 'btn', onClick: () => go('food', { food: null, name: query.trim(), onSaved: (saved) => { app.stack.pop(); go('amount', { food: saved, date, meal }); } }) }, '+ New food'),
+      h('button', { type: 'button', class: 'btn', onClick: () => go('food', { food: null, name: query.trim(), onSaved: (saved) => { app.stack.pop(); go('amount', amountParams(saved)); } }) }, '+ New food'),
     ),
     online,
     results,
@@ -383,7 +427,7 @@ SCREENS.add = ({ date, meal }) => {
 
 // ---------- AMOUNT ----------
 
-SCREENS.amount = ({ food, date, meal }) => {
+SCREENS.amount = ({ food, date, meal, pick = null }) => {
   const saved = visible(store.getLibrary().foods).find((f) => f.id === food.id);
   const isDraft = !saved;
   const unitG = toNum(food.servingG) > 0 ? toNum(food.servingG) : null;
@@ -410,11 +454,11 @@ SCREENS.amount = ({ food, date, meal }) => {
     quick.reverse();
   }
 
-  const mealSelect = selectEl('meal', MEALS.map((m) => [m.id, m.label]), currentMeal);
-  mealSelect.addEventListener('change', () => { currentMeal = mealSelect.value; addBtn.textContent = `Add to ${mealLabel(currentMeal).toLowerCase()}`; });
+  const mealSelect = pick ? null : selectEl('meal', MEALS.map((m) => [m.id, m.label]), currentMeal);
+  if (mealSelect) mealSelect.addEventListener('change', () => { currentMeal = mealSelect.value; addBtn.textContent = `Add to ${mealLabel(currentMeal).toLowerCase()}`; });
 
   const needsValues = food.incomplete || validateFood(food).kcal;
-  const addBtn = h('button', { type: 'button', class: 'btn primary wide', disabled: !!needsValues, onClick: add }, `Add to ${mealLabel(currentMeal).toLowerCase()}`);
+  const addBtn = h('button', { type: 'button', class: 'btn primary wide', disabled: !!needsValues, onClick: add }, pick ? 'Use in recipe' : `Add to ${mealLabel(currentMeal).toLowerCase()}`);
 
   function add() {
     const grams = toNum(gramsInput.value);
@@ -423,6 +467,14 @@ SCREENS.amount = ({ food, date, meal }) => {
       return;
     }
     const now = nowIso();
+    if (pick) {
+      // An ingredient: the food joins the library like any logged food, then the recipe takes it.
+      const ingredient = { ...food, updatedAt: now };
+      delete ingredient.incomplete;
+      if (!store.putFood(ingredient)) return toast('This phone has no room left to save. Nothing was added.');
+      pick.onPick(ingredient, grams);
+      return;
+    }
     // Foods found online join the library only now that the user is actually logging them.
     const toSave = { ...food, incomplete: undefined, lastUsed: now, updatedAt: now };
     delete toSave.incomplete;
@@ -440,7 +492,7 @@ SCREENS.amount = ({ food, date, meal }) => {
     delete updated.incomplete;
     if (needsValues) return toast('Check and save the values first (Edit food).');
     store.putFood(updated);
-    replaceTop('amount', { food: updated, date, meal: currentMeal });
+    replaceTop('amount', { food: updated, date, meal: currentMeal, pick });
   };
 
   return h('div', { class: 'screen' },
@@ -451,17 +503,17 @@ SCREENS.amount = ({ food, date, meal }) => {
       food.source === 'off' && isDraft ? h('p', { class: 'notice' }, 'From Open Food Facts: these values can be wrong or missing. Check them with Edit food.') : null,
       needsValues ? h('p', { class: 'notice', role: 'alert' }, 'Some values are missing. Use Edit food to fill them in before adding.') : null,
     ),
-    field({ id: 'grams', label: 'Amount (grams)', control: gramsInput }),
+    field({ id: 'grams', label: pick ? 'Grams in the whole recipe' : 'Amount (grams)', control: gramsInput }),
     h('div', { class: 'chips' }, quick),
     preview,
-    field({ id: 'meal', label: 'Meal', control: mealSelect }),
+    pick ? null : field({ id: 'meal', label: 'Meal', control: mealSelect }),
     addBtn,
     h('div', { class: 'row-actions' },
       h('button', {
         type: 'button', class: 'btn', onClick: () => go('food', {
           food,
-          onSaved: (s) => { app.stack.pop(); replaceTop('amount', { food: s, date, meal: currentMeal }); },
-          onDeleted: () => { app.date = date; finishToHome(); }, // the food is gone: do not return to a screen that would bring it back
+          onSaved: (s) => { app.stack.pop(); replaceTop('amount', { food: s, date, meal: currentMeal, pick }); },
+          onDeleted: () => { if (pick) return pick.back(); app.date = date; finishToHome(); }, // the food is gone: do not return to a screen that would bring it back
         }),
       }, 'Edit food'),
       h('button', { type: 'button', class: 'btn', 'aria-pressed': (saved || food).favourite ? 'true' : 'false', onClick: toggleFav }, (saved || food).favourite ? '★ Favourite' : '☆ Make favourite'),
@@ -672,7 +724,15 @@ SCREENS.foods = () => {
     const lib = store.getLibrary();
     const foods = searchFoods(lib.foods, query).sort((a, b) => a.name.localeCompare(b.name));
     const meals = visible(lib.meals).sort((a, b) => a.name.localeCompare(b.name));
+    const recipes = visible(lib.recipes).sort((a, b) => a.name.localeCompare(b.name));
     fill(list, 
+      !query && recipes.length
+        ? h('section', { class: 'block' }, h('h2', {}, 'Recipes'),
+            h('ul', { class: 'list' }, recipes.map((r) =>
+              h('li', {}, h('button', { type: 'button', class: 'row', onClick: () => go('recipe', { id: r.id }) },
+                h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, r.name)),
+                h('span', { class: 'row-meta' }, recipeMeta(r))))))) 
+        : null,
       !query && meals.length
         ? h('section', { class: 'block' }, h('h2', {}, 'Saved meals'),
             h('ul', { class: 'list' }, meals.map((m) =>
@@ -692,12 +752,14 @@ SCREENS.foods = () => {
   draw();
 
   return h('div', { class: 'screen' },
-    header('My foods & meals', { home: true }),
+    header('My foods, meals & recipes', { home: true }),
     h('div', { class: 'field' },
       h('label', { for: 'fq', class: 'visually-hidden' }, 'Search foods'),
       h('input', { id: 'fq', type: 'search', placeholder: 'Search foods', autocomplete: 'off', onInput: (ev) => { query = ev.target.value; draw(); } }),
     ),
-    h('button', { type: 'button', class: 'btn wide', onClick: () => go('food', { food: null, onSaved: () => { app.stack.pop(); render(); } }) }, '+ New food'),
+    h('div', { class: 'row-actions' },
+      h('button', { type: 'button', class: 'btn', onClick: () => go('recipe', { id: null }) }, '+ New recipe'),
+      h('button', { type: 'button', class: 'btn', onClick: () => go('food', { food: null, onSaved: () => { app.stack.pop(); render(); } }) }, '+ New food')),
     list,
   );
 };
@@ -885,7 +947,7 @@ SCREENS.settings = () => {
     ),
     h('section', { class: 'block' },
       h('h2', {}, 'About'),
-      h('p', { class: 'hint' }, 'Morso 0.3 · food diary, workout log and progress charts. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
+      h('p', { class: 'hint' }, 'Morso 0.4 · food diary with recipes, water and fasting, workout log and progress charts. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
       storage ? null : h('p', { class: 'notice', role: 'alert' }, 'This browser is blocking storage, so nothing will be kept after you close the app.'),
     ),
   );
