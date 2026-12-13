@@ -98,7 +98,7 @@ export function exerciseCard(ctx, ei) {
         inputmode: field === 'kg' ? 'decimal' : field === 'reps' ? 'numeric' : null,
         'aria-label': `${ex.name} set ${n} ${aria}`,
         placeholder: routine ? (field === 'seconds' ? '0:00' : field) : placeholderText(field, set, prev),
-        value: inputText(set[field]),
+        value: field === 'seconds' && typeof set[field] === 'number' ? formatTime(set[field]) : inputText(set[field]),
         readonly: !!set.done,
         'aria-invalid': invalid && invalid.si === si && invalid.field === field ? 'true' : null,
         onInput: (ev) => {

@@ -24,7 +24,8 @@ function primeAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     audioCtx = audioCtx || new AC();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    // iOS also has an "interrupted" state, after a call or a lock.
+    if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
   } catch { /* no sound is fine: the bar and the toast still say it */ }
 }
 function beep() {

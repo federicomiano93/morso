@@ -325,7 +325,7 @@ export function finishWorkout(draft, now = new Date()) {
     routineId: draft.routineId || null,
     startedAt: draft.startedAt, endedAt: draft.endedAt || iso, note: String(draft.note || '').trim(),
     exercises,
-    source: 'app', createdAt: draft.createdAt || iso, updatedAt: iso,
+    source: draft.source || 'app', createdAt: draft.createdAt || iso, updatedAt: iso,
   };
 }
 
