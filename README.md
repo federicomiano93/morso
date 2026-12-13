@@ -33,6 +33,11 @@ come from a built-in catalogue (`js/exercise-catalogue.js`, loaded only when you
 Files: `js/workout.js` (pure logic), `js/workout-card.js` (exercise card), `js/screens-*.js` (screens),
 `js/shell.js` (navigation shared by all screens). Data shapes are in [docs/data-format.md](docs/data-format.md).
 
+## Barcodes
+
+"Scan barcode" reads the camera live (nothing is saved) with the vendored ZXing library (`vendor/zxing/`), looks in your own
+foods first and then in Open Food Facts. The number can also be typed. The camera needs HTTPS or localhost.
+
 ## Weekly summary
 
 `npm run summary` reads `../data` (a clone of `morso-data`) and writes `summaries/` there: one Markdown file per week

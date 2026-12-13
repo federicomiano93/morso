@@ -18,6 +18,7 @@ import {
 import './screens-workout.js';
 import './screens-exercises.js';
 import './screens-routine.js';
+import './screens-barcode.js';
 
 // ---------- sync ----------
 
@@ -370,6 +371,7 @@ SCREENS.add = ({ date, meal }) => {
       search,
     ),
     h('div', { class: 'row-actions' },
+      h('button', { type: 'button', class: 'btn', onClick: () => go('scan', { date, meal }) }, 'Scan barcode'),
       h('button', { type: 'button', class: 'btn', onClick: searchOnline }, 'Search Open Food Facts'),
       h('button', { type: 'button', class: 'btn', onClick: () => go('food', { food: null, name: query.trim(), onSaved: (saved) => { app.stack.pop(); go('amount', { food: saved, date, meal }); } }) }, '+ New food'),
     ),
@@ -468,11 +470,11 @@ SCREENS.amount = ({ food, date, meal }) => {
 
 // ---------- FOOD FORM (create / edit) ----------
 
-SCREENS.food = ({ food, name = '', onSaved, onDeleted }) => {
+SCREENS.food = ({ food, name = '', barcode = null, onSaved, onDeleted }) => {
   const isNew = !food;
   const base = food || {
     id: newId(), name, group: '', per100: { kcal: null, protein: null, carbs: null, fat: null },
-    servingG: null, servingLabel: null, barcode: null, source: 'own', favourite: false, lastUsed: null,
+    servingG: null, servingLabel: null, barcode, source: 'own', favourite: false, lastUsed: null,
   };
   const existsInLibrary = !!visible(store.getLibrary().foods).find((f) => f.id === base.id);
 
@@ -541,6 +543,7 @@ SCREENS.food = ({ food, name = '', onSaved, onDeleted }) => {
   return h('div', { class: 'screen' },
     header(isNew ? 'New food' : 'Edit food'),
     h('form', { novalidate: true, onSubmit: (ev) => { ev.preventDefault(); save(); } },
+      isNew && barcode ? h('p', { class: 'hint' }, `Barcode ${barcode}: next time, scanning it finds this food.`) : null,
       field({ id: 'name', label: 'Name', control: ctl.name }),
       field({ id: 'group', label: 'Food group', control: ctl.group, hint: 'Used to count fruit, vegetables and protein sources.' }),
       h('fieldset', {},

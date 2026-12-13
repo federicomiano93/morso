@@ -88,9 +88,10 @@ export function startScanner(video, { onCode, onError, onReady = () => {} }) {
   const stop = () => {
     stopped = true;
     clearTimeout(timer);
-    if (stream) stream.getTracks().forEach((t) => t.stop());
+    if (!stream) return;
+    stream.getTracks().forEach((t) => t.stop());
+    if (video.srcObject === stream) video.srcObject = null; // a newer scan may already own the element
     stream = null;
-    video.srcObject = null;
   };
 
   (async () => {
