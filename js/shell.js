@@ -40,7 +40,9 @@ export function dateLabel(date) {
   if (date === addDays(today, -1)) return 'Yesterday';
   if (date === addDays(today, 1)) return 'Tomorrow';
   const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', ...(today.startsWith(String(y)) ? {} : { year: 'numeric' }),
+  });
 }
 
 // ---------- navigation ----------
@@ -52,6 +54,7 @@ export const SCREENS = {};
 export const TABS = [
   { id: 'diary', root: 'home', label: 'Diary' },
   { id: 'workouts', root: 'workouts', label: 'Workouts' },
+  { id: 'progress', root: 'progress', label: 'Progress' },
 ];
 const rootOf = (tab) => (TABS.find((t) => t.id === tab) || TABS[0]).root;
 export const currentTab = () => (TABS.find((t) => t.root === app.stack[0].name) || TABS[0]).id;
@@ -73,6 +76,7 @@ function icon(paths) {
 }
 const TAB_ICONS = {
   diary: ['M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z', 'M5 17a3 3 0 0 1 3-3h11', 'M9 8h6'],
+  progress: ['M4 4v16h16', 'M8 15l4-4 3 3 5-6'],
   workouts: ['M6.5 6.5v11', 'M17.5 6.5v11', 'M3.5 9v6', 'M20.5 9v6', 'M6.5 12h11'],
 };
 

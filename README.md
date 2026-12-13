@@ -33,11 +33,25 @@ come from a built-in catalogue (`js/exercise-catalogue.js`, loaded only when you
 Files: `js/workout.js` (pure logic), `js/workout-card.js` (exercise card), `js/screens-*.js` (screens),
 `js/shell.js` (navigation shared by all screens). Data shapes are in [docs/data-format.md](docs/data-format.md).
 
+## Barcodes
+
+"Scan barcode" reads the camera live (nothing is saved) with the vendored ZXing library (`vendor/zxing/`), looks in your own
+foods first and then in Open Food Facts. The number can also be typed. The camera needs HTTPS or localhost.
+
 ## Weekly summary
 
 `npm run summary` reads `../data` (a clone of `morso-data`) and writes `summaries/` there: one Markdown file per week
 and an index, so Claude can judge the weeks without rereading every day. How Claude should use them is in
 [docs/analysis-guide.md](docs/analysis-guide.md).
+
+## Progress
+
+The Progress tab shows body weight (daily weigh-ins with a 7-day average), fruit and vegetables and
+protein for the last 14 days, workouts per week, and per-exercise records and charts. Days with no food
+logged are shown as empty slots, never as zero. Charts are small hand-made SVG (`js/charts.js`, no
+library); each has a text summary and a "Show as table". The numbers come from `js/progress.js`.
+A finished workout names any new record in its toast; estimated one-rep maxes (Epley, up to 12 reps)
+are always labelled as estimates.
 
 ## Sync and the token
 

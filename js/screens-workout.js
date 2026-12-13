@@ -7,6 +7,8 @@ import {
   previousSets, restJustEnded, restRemaining, routineFromWorkout, startWorkout, statsLine, undoneCount, withDateAndDuration,
   muscleLabel,
 } from './workout.js';
+import { newRecords } from './progress.js';
+import { newRecordSummary } from './progress-text.js';
 import { exerciseList } from './workout-card.js';
 import { confirmDialog, fill, h, promptDialog, toast } from './ui.js';
 import { SCREENS, app, dateLabel, field, finishToHome, go, header, onLeave, openIn, render, showErrors, store } from './shell.js';
@@ -290,7 +292,8 @@ SCREENS.workout = (params) => {
     if (!(await confirmDialog({ title: 'Finish workout?', message, confirmLabel: 'Finish' }))) return;
     const r = commitWorkout(store, state.draft, new Date());
     if (!r.ok) return toast(r.reason === 'storage' ? 'This phone has no room left to save. Your workout is still here: free some space and finish again.' : 'Nothing is ticked yet, so there is nothing to save.', { ms: 8000 });
-    toast(`Workout saved: ${plural(done, 'set')} done.`);
+    const found = newRecordSummary(newRecords(r.entry, store.listEntries('workout')), r.entry);
+    toast(`Workout saved: ${plural(done, 'set')} done.${found ? ` ${found}` : ''}`, { ms: found ? 10000 : 4500 });
     finishToHome('workouts');
   }
 
@@ -350,6 +353,8 @@ SCREENS.workoutDetail = ({ id, date }) => {
     queueMicrotask(() => { app.stack.pop(); render(); });
     return h('div', { class: 'screen' });
   }
+  // Exercises where this workout beat everything done before it.
+  const recordIds = new Set(newRecords(entry, store.listEntries('workout')).map((r) => r.exerciseId));
   const time = new Date(entry.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
   async function saveAsRoutine() {
@@ -380,7 +385,7 @@ SCREENS.workoutDetail = ({ id, date }) => {
     entry.note ? h('p', {}, entry.note) : null,
     entry.exercises.map((ex) =>
       h('section', { class: 'card ex-detail', 'aria-label': ex.name },
-        h('h2', {}, ex.name),
+        h('h2', {}, ex.name, recordIds.has(ex.exerciseId) ? [' ', h('span', { class: 'badge record' }, 'Record')] : null),
         h('p', { class: 'hint' }, [muscleLabel(ex.muscle), ex.note].filter(Boolean).join(' · ')),
         h('ol', {}, ex.sets.map((s, i) => setItem(ex, s, i))))),
     h('div', { class: 'tools-row' },
