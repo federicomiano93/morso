@@ -6,7 +6,7 @@ it after a `git pull`. This repository (the app) never contains any of it.
 ```
 morso-data/
   diary/YYYY-MM-DD.json   one file per day
-  library.json            own foods and saved meals
+  library.json            own foods, saved meals, own exercises, workout routines, recipes
   inbox/*.json            entries proposed by Claude; the app imports them on opening, then deletes the file
 ```
 
@@ -43,15 +43,50 @@ syncs too; readers must skip records with `deleted: true`.
 }
 ```
 
-- `type` says what kind of entry it is. Step 1 only writes `"food"`. Workouts (step 2) will be added to
-  the same day file with `"type": "workout"`; readers must ignore types they do not know.
+- `type` says what kind of entry it is: `food` (below), `workout`, `weight`, `water` or `fast` (next
+  sections). An entry without a type is food. Readers must ignore types they do not know.
 - `meal`: `breakfast`, `lunch`, `dinner`, `snacks`.
 - `group`: `fruit`, `vegetables`, `legumes`, `meat`, `fish`, `eggs`, `dairy`, `starches`, `nuts_seeds`,
   `fats_oils`, `sweets`, `drinks`, `other`.
 - `grams`, `kcal`, `protein`, `carbs`, `fat` are the totals for the whole portion, not per 100 g.
 - `estimate`: `true` when the amount or values are a guess (everything Claude proposes starts as one).
 - `source`: `app`, `claude`, `copy` (copied from another day) or `saved-meal`.
+- `recipeId`, `recipeName`: only on entries logged from a recipe (`source: "recipe"`). A recipe is logged as one
+  entry per ingredient, already scaled to the portion eaten, so food groups stay correct.
 - Times are UTC ISO strings; `date` is the local calendar day.
+
+### Workout entries
+
+```json
+{
+  "id": "…", "type": "workout", "date": "2026-11-05", "name": "Push day", "routineId": "…",
+  "startedAt": "2026-11-05T17:00:00.000Z", "endedAt": "2026-11-05T18:05:00.000Z", "note": "",
+  "exercises": [
+    { "exerciseId": "cat-Barbell_Squat", "name": "Barbell Squat", "muscle": "quadriceps", "kind": "weight",
+      "restSec": 120, "note": "",
+      "sets": [ { "type": "warmup", "kg": 40, "reps": 10, "seconds": null },
+                { "type": "normal", "kg": 80, "reps": 8, "seconds": null } ] }
+  ],
+  "source": "app", "createdAt": "…", "updatedAt": "…"
+}
+```
+
+- `kind` says what a set records: `weight` (`kg` + `reps`), `bodyweight` (`reps`, and `kg` only for added weight)
+  or `time` (`seconds`). Fields that do not apply are `null`.
+- Only completed sets are saved. `warmup` sets do not count towards volume or records.
+- `exerciseId` starts with `cat-` for the built-in catalogue; own exercises have a random id.
+- `date` is the local day the workout started. `routineId` is `null` for a workout started empty.
+
+### Weight, water and fasts
+
+```json
+{ "id": "weight-2026-11-05", "type": "weight", "date": "2026-11-05", "kg": 78.4, "createdAt": "…", "updatedAt": "…" }
+{ "id": "water-2026-11-05", "type": "water", "date": "2026-11-05", "ml": 1500, "createdAt": "…", "updatedAt": "…" }
+{ "id": "…", "type": "fast", "date": "2026-11-05", "startedAt": "…", "endedAt": "…", "targetH": 16, "createdAt": "…", "updatedAt": "…" }
+```
+
+Weight and water have one record per day, with the date in the id. A fast is stored on the local day it ended;
+`targetH` may be `null`. A workout or fast still in progress stays on the phone and is not synced.
 
 ## `library.json`
 
@@ -73,6 +108,22 @@ syncs too; readers must skip records with `deleted: true`.
   ]
 }
 ```
+
+The other lists follow the same rules (unique `id`, `createdAt`, `updatedAt`, tombstones):
+
+```json
+{
+  "exercises": [ { "id": "…", "name": "Landmine press", "muscle": "shoulders", "equipment": "barbell", "kind": "weight" } ],
+  "routines": [ { "id": "…", "name": "Push day",
+    "exercises": [ { "exerciseId": "…", "name": "…", "muscle": "…", "kind": "weight", "restSec": 120, "note": "",
+                     "sets": [ { "type": "normal", "kg": 80, "reps": 8, "seconds": null } ] } ] } ],
+  "recipes": [ { "id": "…", "name": "Lentil soup", "servings": 4, "method": "",
+    "ingredients": [ { "foodId": null, "name": "Lentils", "group": "legumes", "grams": 300,
+                       "kcal": 1050, "protein": 72, "carbs": 180, "fat": 3, "estimate": false } ] } ]
+}
+```
+
+Set values in a routine are targets and may be `null`. Ingredient values are totals for the whole recipe.
 
 `source` of a food: `starter` (built-in approximate values), `own` (typed in), `off` (from Open Food Facts,
 checked by the user before saving).

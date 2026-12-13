@@ -2,8 +2,8 @@
 // Local changes are already saved before this runs; a failure here never loses or blocks anything.
 //
 // Layout of the data repo:
-//   diary/YYYY-MM-DD.json   one file per day: { version, date, entries: [...] } (food now, workouts later)
-//   library.json            { version, foods: [...], meals: [...] }
+//   diary/YYYY-MM-DD.json   one file per day: { version, date, entries: [...] } (food, workouts, weight, water, fasts)
+//   library.json            { version, foods, meals, exercises, routines, recipes } (lists of records)
 //   inbox/*.json            entries proposed by Claude; imported on open, then removed
 
 import { dateStr, mergeDay, mergeLibrary, nowIso, serialize } from './model.js';
@@ -78,7 +78,7 @@ export function createSync({ store, github, today = () => dateStr(), clock = () 
       save: (l, o) => store.saveLibrary(l, o),
       merge: mergeLibrary,
       clearDirty: () => store.clearLibraryDirty(),
-      message: 'library: foods and saved meals',
+      message: 'library: update',
       dirty,
     });
 
