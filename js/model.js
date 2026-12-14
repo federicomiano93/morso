@@ -236,7 +236,14 @@ export function mergeRecords(a, b) {
 }
 
 export const emptyDay = (date) => ({ version: DATA_VERSION, date, entries: [] });
-export const emptyLibrary = () => ({ version: DATA_VERSION, foods: [], meals: [] });
+
+/** Everything kept in library.json: each is a list of records with an id, merged the same way. */
+export const LIBRARY_COLLECTIONS = ['foods', 'meals', 'exercises', 'routines', 'recipes'];
+
+export const emptyLibrary = () => ({
+  version: DATA_VERSION,
+  ...Object.fromEntries(LIBRARY_COLLECTIONS.map((c) => [c, []])),
+});
 
 export function mergeDay(local, remote) {
   const date = (local && local.date) || (remote && remote.date);
@@ -244,11 +251,10 @@ export function mergeDay(local, remote) {
 }
 
 export function mergeLibrary(local, remote) {
-  return {
-    version: DATA_VERSION,
-    foods: mergeRecords(local && local.foods, remote && remote.foods),
-    meals: mergeRecords(local && local.meals, remote && remote.meals),
-  };
+  // Keys this version does not know are carried along, so an older app never erases newer data.
+  const merged = { ...remote, ...local, version: DATA_VERSION };
+  for (const c of LIBRARY_COLLECTIONS) merged[c] = mergeRecords(local && local[c], remote && remote[c]);
+  return merged;
 }
 
 /** Stable text form used for files and for "did anything change?" comparisons. */

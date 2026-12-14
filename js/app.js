@@ -1,171 +1,23 @@
-// Morso: app shell, navigation and screens (step 1: food diary).
+// Morso: food diary screens, sync, settings and start-up. The shared shell lives in shell.js.
 
 import {
-  GROUPS, MEALS, addDays, copyEntries, dateStr, dayTotals, entriesFromSavedMeal, entryFromFood, favouriteFoods,
-  groupLabel, mealLabel, newId, nowIso, per100Of, recentFoods, rescaleEntry, savedMealFromEntries, searchFoods,
+  MEALS, addDays, copyEntries, dateStr, dayTotals, entriesFromSavedMeal, entryFromFood, favouriteFoods,
+  groupLabel, mealLabel, newId, nowIso, recentFoods, rescaleEntry, savedMealFromEntries, searchFoods,
   tombstone, toNum, validateEntry, validateFood, visible, round1,
 } from './model.js';
-import { createStore, memoryStorage } from './store.js';
 import { createGitHub } from './github.js';
 import { createSync } from './sync.js';
 import { parseClaudeBlock } from './claude-import.js';
 import { searchOff } from './off.js';
-import { STARTER_FOODS } from './starter-foods.js';
 import { confirmDialog, fill, h, promptDialog, toast } from './ui.js';
-
-// ---------- setup ----------
-
-function pickStorage() {
-  try {
-    const s = window.localStorage;
-    s.setItem('morso:probe', '1');
-    s.removeItem('morso:probe');
-    return s;
-  } catch {
-    return null;
-  }
-}
-const storage = pickStorage();
-const store = createStore(storage || memoryStorage());
-store.seedFoods(STARTER_FOODS);
-
-const root = document.getElementById('screen');
-const app = {
-  date: dateStr(),
-  followToday: true,
-  stack: [{ name: 'home', params: {} }],
-  guard: null, // returns true when the open screen has unsaved edits
-  sync: { state: 'idle', message: '' },
-  pillEl: null,
-};
-
-const GROUP_OPTIONS = GROUPS.map((g) => [g.id, g.label]);
-const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-GB');
-
-function dateLabel(date) {
-  const today = dateStr();
-  if (date === today) return 'Today';
-  if (date === addDays(today, -1)) return 'Yesterday';
-  if (date === addDays(today, 1)) return 'Tomorrow';
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-}
-
-// ---------- navigation ----------
-
-const SCREENS = {};
-
-function render({ keepScroll = false } = {}) {
-  app.guard = null;
-  app.pillEl = null;
-  const top = app.stack[app.stack.length - 1];
-  const el = SCREENS[top.name](top.params || {});
-  root.replaceChildren(el);
-  if (keepScroll) return;
-  window.scrollTo(0, 0);
-  const heading = el.querySelector('h1');
-  if (heading) {
-    heading.setAttribute('tabindex', '-1');
-    heading.focus({ preventScroll: true });
-  }
-}
-
-const go = (name, params = {}) => {
-  app.stack.push({ name, params });
-  render();
-};
-const replaceTop = (name, params = {}) => {
-  app.stack[app.stack.length - 1] = { name, params };
-  render();
-};
-
-async function canLeave() {
-  if (!app.guard || !app.guard()) return true;
-  return confirmDialog({
-    title: 'Discard your changes?',
-    message: 'You have edits that are not saved yet.',
-    confirmLabel: 'Discard',
-    cancelLabel: 'Keep editing',
-    danger: true,
-  });
-}
-
-async function back() {
-  if (app.stack.length <= 1 || !(await canLeave())) return;
-  app.stack.pop();
-  render();
-}
-
-async function goHome() {
-  if (!(await canLeave())) return;
-  app.stack = [{ name: 'home', params: {} }];
-  render();
-}
-
-/** After a successful save: back to the list (home), without asking again. */
-function finishToHome() {
-  app.guard = null;
-  app.stack = [{ name: 'home', params: {} }];
-  render();
-}
-
-// ---------- shared pieces ----------
-
-function header(title, { back: showBack = true, home = false, actions = [] } = {}) {
-  return h('header', { class: 'bar' },
-    showBack ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Back', onClick: back }, '‹') : null,
-    h('h1', {}, title),
-    h('div', { class: 'bar-actions' },
-      ...actions,
-      home ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Home', onClick: goHome }, '⌂') : null,
-    ),
-  );
-}
-
-function field({ id, label, control, error, hint }) {
-  const describedBy = [error ? `${id}-err` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ');
-  if (describedBy) control.setAttribute('aria-describedby', describedBy);
-  if (error) control.setAttribute('aria-invalid', 'true');
-  return h('div', { class: 'field' },
-    h('label', { for: id }, label),
-    control,
-    hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null,
-    h('p', { class: 'error', id: `${id}-err`, role: 'alert' }, error || ''),
-  );
-}
-
-function selectEl(id, options, value, placeholder) {
-  return h('select', { id },
-    placeholder ? h('option', { value: '' }, placeholder) : null,
-    options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)),
-  );
-}
-
-const numInput = (id, value, placeholder = '') =>
-  h('input', { id, type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder, value: value === null || value === undefined ? '' : String(value) });
-
-function setError(id, message) {
-  const err = document.getElementById(`${id}-err`);
-  const ctl = document.getElementById(id);
-  if (err) err.textContent = message || '';
-  if (ctl) {
-    if (message) ctl.setAttribute('aria-invalid', 'true');
-    else ctl.removeAttribute('aria-invalid');
-  }
-}
-
-/** Show errors, jump to and focus the first empty/invalid field (P20). Returns true when valid. */
-function showErrors(errors, order) {
-  for (const id of order) setError(id, errors[id]);
-  const first = order.find((id) => errors[id]);
-  if (first) {
-    const ctl = document.getElementById(first);
-    ctl.scrollIntoView({ block: 'center' });
-    ctl.focus();
-    return false;
-  }
-  return true;
-}
+import {
+  GROUP_OPTIONS, SCREENS, app, dateLabel, field, finishToHome, fmt, go, header, numInput, openIn, render, replaceTop,
+  selectEl, showErrors, storage, store,
+} from './shell.js';
+// Workout screens register themselves in SCREENS when imported.
+import './screens-workout.js';
+import './screens-exercises.js';
+import './screens-routine.js';
 
 // ---------- sync ----------
 
@@ -254,7 +106,8 @@ function scheduleSync(delay = 2000) {
 }
 
 function refreshHome() {
-  if (app.stack[app.stack.length - 1].name === 'home' && !document.querySelector('dialog[open]')) render({ keepScroll: true });
+  const top = app.stack[app.stack.length - 1].name;
+  if ((top === 'home' || top === 'workouts') && !document.querySelector('dialog[open]')) render({ keepScroll: true });
 }
 
 function startSyncing() {
@@ -369,6 +222,10 @@ SCREENS.home = () => {
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Settings', onClick: () => go('settings') }, '⚙'),
       ),
     ),
+    store.getDraft('workout')
+      ? h('button', { type: 'button', class: 'banner', onClick: () => openIn('workouts', 'workout') },
+        h('span', {}, 'Workout in progress'), h('span', {}, 'Resume ›'))
+      : null,
     h('nav', { class: 'datenav', 'aria-label': 'Choose day' },
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Previous day', onClick: () => setDate(addDays(date, -1)) }, '‹'),
       h('label', { class: 'datepick' },
@@ -1024,7 +881,7 @@ SCREENS.settings = () => {
     ),
     h('section', { class: 'block' },
       h('h2', {}, 'About'),
-      h('p', { class: 'hint' }, 'Morso 0.1 · food diary. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
+      h('p', { class: 'hint' }, 'Morso 0.2 · food diary and workout log. No photos, no tracking. Values for starter foods are approximate: edit them in My foods.'),
       storage ? null : h('p', { class: 'notice', role: 'alert' }, 'This browser is blocking storage, so nothing will be kept after you close the app.'),
     ),
   );

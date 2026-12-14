@@ -1,12 +1,15 @@
 // Local-first storage. Everything the user does is saved here first, at once; syncing is separate.
 // `storage` is anything with getItem/setItem/removeItem (localStorage in the app, a Map in tests).
 
-import { emptyDay, emptyLibrary, mergeRecords, upsert } from './model.js';
+import { LIBRARY_COLLECTIONS, emptyDay, emptyLibrary, isValidDate, mergeRecords, upsert, visible } from './model.js';
 
 export const DEFAULT_REPO = 'federicomiano93/morso-data';
 
+const DAY_PREFIX = 'morso:day:';
+
 const K = {
-  day: (date) => `morso:day:${date}`,
+  day: (date) => `${DAY_PREFIX}${date}`,
+  draft: (name) => `morso:draft:${name}`,
   library: 'morso:library',
   meta: 'morso:meta',
   settings: 'morso:settings',
@@ -19,6 +22,10 @@ export function memoryStorage() {
     getItem: (k) => (m.has(k) ? m.get(k) : null),
     setItem: (k, v) => void m.set(k, String(v)),
     removeItem: (k) => void m.delete(k),
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size;
+    },
   };
 }
 
@@ -83,7 +90,44 @@ export function createStore(storage) {
       return this.saveDay(day);
     },
 
-    // ----- library (foods and saved meals) -----
+    /** Every date with a saved day, oldest first. */
+    listDates() {
+      const dates = [];
+      try {
+        for (let i = 0; i < storage.length; i++) {
+          const key = storage.key(i);
+          if (!key || !key.startsWith(DAY_PREFIX)) continue;
+          const date = key.slice(DAY_PREFIX.length);
+          if (isValidDate(date)) dates.push(date);
+        }
+      } catch {
+        return [];
+      }
+      return dates.sort();
+    },
+
+    /** Entries of one type over all days (or from `from` to `to`, inclusive), oldest day first. */
+    listEntries(type, { from = '', to = '9999-12-31' } = {}) {
+      return this.listDates()
+        .filter((d) => d >= from && d <= to)
+        .flatMap((d) => visible(this.getDay(d).entries).filter((e) => (e.type || 'food') === type));
+    },
+
+    // ----- drafts: work in progress that must survive the app being closed -----
+    // A draft (the workout being done, a running fast) lives only on this phone and is never synced;
+    // it becomes a diary entry when the user finishes it.
+    getDraft: (name) => read(K.draft(name), null),
+    saveDraft: (name, value) => write(K.draft(name), value),
+    clearDraft(name) {
+      try {
+        storage.removeItem(K.draft(name));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    // ----- library (foods, saved meals, exercises, routines, recipes) -----
     getLibrary() {
       const l = read(K.library, null);
       return l && Array.isArray(l.foods) ? { ...emptyLibrary(), ...l } : emptyLibrary();
@@ -100,14 +144,17 @@ export function createStore(storage) {
       return ok;
     },
 
-    putFood(food) {
+    /** Add or replace one record in a library collection (see LIBRARY_COLLECTIONS). */
+    putRecord(collection, record) {
+      if (!LIBRARY_COLLECTIONS.includes(collection)) throw new Error(`Unknown collection: ${collection}`);
       const lib = this.getLibrary();
-      return this.saveLibrary({ ...lib, foods: upsert(lib.foods, food) });
+      return this.saveLibrary({ ...lib, [collection]: upsert(lib[collection], record) });
     },
-
+    putFood(food) {
+      return this.putRecord('foods', food);
+    },
     putMeal(meal) {
-      const lib = this.getLibrary();
-      return this.saveLibrary({ ...lib, meals: upsert(lib.meals, meal) });
+      return this.putRecord('meals', meal);
     },
 
     /** Add starter foods once, without touching anything the user already has. */
