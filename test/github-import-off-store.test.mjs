@@ -179,6 +179,26 @@ test('guessGroup maps category tags and defaults to other', () => {
   assert.equal(guessGroup(undefined), 'other');
 });
 
+test('guessGroup is right on real Open Food Facts products', () => {
+  const plant = 'en:plant-based-foods-and-beverages en:plant-based-foods';
+  const cases = [
+    ['spaghetti', 'starches', `${plant} en:cereals-and-potatoes en:cereals-and-their-products en:pastas en:dry-pastas en:spaghetti`],
+    ['olive oil', 'fats_oils', `${plant} en:fats en:vegetable-fats en:olive-tree-products en:vegetable-oils en:olive-oils`],
+    ['muesli with fruit', 'starches', `${plant} en:breakfasts en:cereals-and-potatoes en:breakfast-cereals en:cereals-with-fruits en:mueslis`],
+    ['chickpeas', 'legumes', `${plant} en:legumes-and-their-products en:canned-foods en:legumes en:seeds en:pulses en:chickpeas`],
+    ['tuna in oil', 'fish', 'en:seafood en:fishes-and-their-products en:canned-foods en:fishes en:tunas-in-oil en:tuna-in-olive-oil'],
+    ['ham', 'meat', 'en:meats-and-their-products en:pork-and-its-products en:prepared-meats en:hams en:white-hams'],
+    ['ham substitute', 'other', `${plant} en:meat-alternatives en:meat-analogues en:prepared-meat-cuts-substitutes`],
+    ['cola', 'drinks', 'en:beverages-and-beverages-preparations en:beverages en:sodas en:colas'],
+    ['hazelnut spread', 'sweets', 'en:breakfasts en:spreads en:sweet-spreads en:hazelnut-spreads en:cocoa-and-hazelnuts-spreads'],
+    ['peanut butter', 'nuts_seeds', `${plant} en:legumes-and-their-products en:spreads en:oilseed-purees en:legume-butters en:peanut-butters`],
+    ['butter', 'fats_oils', 'en:dairies en:spreads en:fats en:animal-fats en:butters'],
+    ['orange juice', 'drinks', `${plant} en:beverages en:fruits-and-vegetables-based-foods en:fruits-based-foods en:juices en:fruit-juices`],
+    ['canned tomatoes', 'vegetables', `${plant} en:fruits-and-vegetables-based-foods en:vegetables-based-foods en:tomatoes-and-their-products`],
+  ];
+  for (const [what, group, tags] of cases) assert.equal(guessGroup(tags.split(' ')), group, what);
+});
+
 test('searchOff returns foods, and turns failures into friendly errors', async () => {
   const ok = await searchOff('banana', { fetchImpl: async () => reply(200, { products: [{ product_name: 'Banana', nutriments: {} }, { product_name: '' }] }) });
   assert.equal(ok.length, 1);
