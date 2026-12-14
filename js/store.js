@@ -1,7 +1,7 @@
 // Local-first storage. Everything the user does is saved here first, at once; syncing is separate.
 // `storage` is anything with getItem/setItem/removeItem (localStorage in the app, a Map in tests).
 
-import { LIBRARY_COLLECTIONS, emptyDay, emptyLibrary, isValidDate, mergeRecords, upsert, visible } from './model.js';
+import { LIBRARY_COLLECTIONS, emptyDay, emptyLibrary, isValidDate, mergeRecords, tombstone, upsert, visible } from './model.js';
 
 export const DEFAULT_REPO = 'federicomiano93/morso-data';
 
@@ -31,6 +31,7 @@ export function memoryStorage() {
 
 export function createStore(storage) {
   const listeners = new Set();
+  const unsaved = new Map(); // drafts the phone had no room for: kept in memory while the app is open
 
   function read(key, fallback) {
     try {
@@ -73,12 +74,16 @@ export function createStore(storage) {
 
     /** Save a day. `dirty` (default) queues it for the next sync. Returns false if storage is full. */
     saveDay(day, { dirty = true } = {}) {
-      const ok = write(K.day(day.date), day);
-      if (ok && dirty) {
+      // The "to sync" mark goes first: a mark without a change is harmless, a change without a mark
+      // would never be uploaded.
+      if (dirty) {
         const m = getMeta();
-        if (!m.dirtyDays.includes(day.date)) m.dirtyDays.push(day.date);
-        setMeta(m);
+        if (!m.dirtyDays.includes(day.date)) {
+          m.dirtyDays.push(day.date);
+          if (!setMeta(m)) return false;
+        }
       }
+      const ok = write(K.day(day.date), day);
       if (ok) emit();
       return ok;
     },
@@ -88,6 +93,29 @@ export function createStore(storage) {
       let day = this.getDay(date);
       for (const e of entries) day = { ...day, entries: upsert(day.entries, e) };
       return this.saveDay(day);
+    },
+
+    /** Replace `original` with `entry`, perhaps on another day. All or nothing: it never ends up on both days. */
+    moveEntry(original, entry) {
+      const before = this.getDay(entry.date);
+      if (!this.putEntries(entry.date, [entry])) return false;
+      if (entry.date === original.date) return true;
+      // The old day keeps a tombstone so that the move syncs.
+      if (this.putEntries(original.date, [tombstone(original)])) return true;
+      this.saveDay(before);
+      return false;
+    },
+
+    /** Characters held in the browser's storage, to warn before it is full. */
+    usedChars() {
+      let n = 0;
+      try {
+        for (let i = 0; i < storage.length; i++) {
+          const key = storage.key(i);
+          n += key.length + (storage.getItem(key) || '').length;
+        }
+      } catch { /* storage blocked: nothing to measure */ }
+      return n;
     },
 
     /** Every date with a saved day, oldest first. */
@@ -116,9 +144,16 @@ export function createStore(storage) {
     // ----- drafts: work in progress that must survive the app being closed -----
     // A draft (the workout being done, a running fast) lives only on this phone and is never synced;
     // it becomes a diary entry when the user finishes it.
-    getDraft: (name) => read(K.draft(name), null),
-    saveDraft: (name, value) => write(K.draft(name), value),
+    getDraft: (name) => unsaved.get(name) || read(K.draft(name), null),
+    /** `keep`: when there is no room, hold the draft in memory, so it lasts at least while the app is open. */
+    saveDraft(name, value, { keep = false } = {}) {
+      const ok = write(K.draft(name), value);
+      if (ok) unsaved.delete(name);
+      else if (keep) unsaved.set(name, value);
+      return ok;
+    },
     clearDraft(name) {
+      unsaved.delete(name);
       try {
         storage.removeItem(K.draft(name));
         return true;
@@ -134,12 +169,12 @@ export function createStore(storage) {
     },
 
     saveLibrary(lib, { dirty = true } = {}) {
-      const ok = write(K.library, lib);
-      if (ok && dirty) {
+      if (dirty) {
         const m = getMeta();
         m.libraryDirty = true;
-        setMeta(m);
+        if (!setMeta(m)) return false;
       }
+      const ok = write(K.library, lib);
       if (ok) emit();
       return ok;
     },

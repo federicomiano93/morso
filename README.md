@@ -53,6 +53,17 @@ library); each has a text summary and a "Show as table". The numbers come from `
 A finished workout names any new record in its toast; estimated one-rep maxes (Epley, up to 12 reps)
 are always labelled as estimates.
 
+## Recipes, water and fasting
+
+- **Recipes** (My foods, meals & recipes): ingredients with grams for the whole dish and a number of servings.
+  Eating a recipe logs one diary entry per ingredient, scaled to the portion, so fruit, vegetables and protein
+  stay countable. Logic in `js/recipes.js`, screens in `js/screens-recipes.js`. The food picker for ingredients is
+  the normal Add screen with a `pick` parameter.
+- **Water**: a counter card on the Diary (one record per day, saved at once).
+- **Fasting**: start and end on the Diary card; the running fast is a draft on the phone and becomes a diary entry
+  when ended. The app cannot send an alert when the target is reached. Times are kept as UTC and shown in local
+  time; `datetime-local` conversion (including skipped hours when the clocks change) is in `js/daily.js`.
+
 ## Sync and the token
 
 The app saves to the phone first and syncs to `morso-data` in the background through the GitHub REST API.

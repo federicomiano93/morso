@@ -249,6 +249,8 @@ body.has-rest .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
 .sets-routine .set-head, .sets-routine .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr); }
 .sets-routine.kind-time .set-head, .sets-routine.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr); }
 .sets-live.kind-time .set-head, .sets-live.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 96px) 44px; }
+.sets-edit .set-head, .sets-edit .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 76px) minmax(0, 66px); }
+.sets-edit.kind-time .set-head, .sets-edit.kind-time .set-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 112px); }
 .set-head { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: center; margin-top: 4px; }
 .set-row { margin-top: 4px; }
 .set-row.done { background: var(--accent-bg); border-radius: 10px; }
@@ -340,3 +342,19 @@ input[type="number"], input[type="date"] { font-size: 16px; }
 .chart-halo { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; fill: var(--text); }
 .range-chips { gap: 4px; }
 .range-chips .chip { padding: 6px 8px; font-size: 0.85rem; }
+
+/* ----- recipes, water, fasting ----- */
+.prose { font-family: inherit; font-size: 16px; line-height: 1.45; }
+.prose-text { white-space: pre-wrap; margin: 8px 0; }
+.method summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.ing-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px auto 44px; align-items: center; gap: 6px; padding: 6px 10px; }
+.ing-row input[type="text"] { min-height: 44px; padding: 6px 8px; text-align: right; }
+.unit { color: var(--muted); }
+.water { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 16px; }
+.water-ml { font-weight: 700; font-size: 1.1rem; }
+.water-actions { display: flex; gap: 8px; }
+.fasting progress { width: 100%; height: 14px; accent-color: var(--primary); }
+.fasting .row-actions { align-items: center; }
+.fasting .link { margin: 0; }
+.field input[type="datetime-local"] { width: 100%; min-height: 44px; padding: 8px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
+input[aria-invalid="true"][type="datetime-local"] { border-color: var(--bad); border-width: 2px; }

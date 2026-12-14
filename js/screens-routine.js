@@ -43,7 +43,7 @@ SCREENS.routine = (params) => {
     if (first && /^e\d+s\d+-/.test(first)) summary.textContent = errors[first];
     if (!showErrors(errors, order)) return;
     if (!isNew && !(await confirmDialog({ title: 'Save changes to this routine?', message: 'Workouts you already did are not changed.', confirmLabel: 'Save' }))) return;
-    const rec = cleanRoutine(work.draft, nowIso());
+    const rec = cleanRoutine(work.draft, nowIso(), existing);
     if (!store.putRecord('routines', rec)) return toast('This phone has no room left to save. Nothing was changed.');
     app.guard = null;
     toast('Routine saved.');
@@ -67,7 +67,7 @@ SCREENS.routine = (params) => {
     h('div', {},
       field({ id: 'name', label: 'Name', control: nameInput }),
       h('h2', {}, 'Exercises'),
-      h('p', { class: 'hint' }, 'The numbers are targets. They show as hints when you start the workout.'),
+      h('p', { class: 'hint' }, 'The numbers are targets. After you change them they show as hints in the next workout; from then on the hints are what you did last time.'),
       list.el,
       h('button', { type: 'button', class: 'btn wide', id: 'exercises', 'data-key': 'add-exercise', onClick: addExercise }, '+ Add exercise'),
       h('p', { class: 'error', id: 'exercises-err', role: 'alert' }),

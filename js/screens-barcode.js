@@ -6,7 +6,9 @@ import { visible } from './model.js';
 import { fill, h } from './ui.js';
 import { SCREENS, app, dateLabel, field, go, header, onLeave, replaceTop, showErrors, store } from './shell.js';
 
-SCREENS.scan = ({ date, meal }) => {
+SCREENS.scan = ({ date, meal, pick = null }) => {
+  // While picking an ingredient for a recipe there is no date or meal: the amount screen gets `pick` instead.
+  const amountParams = (food) => (pick ? { food, pick } : { food, date, meal });
   let stop = () => {};
   let left = false;
   let controller = null;
@@ -47,14 +49,14 @@ SCREENS.scan = ({ date, meal }) => {
   const createFood = (code) => replaceTop('food', {
     food: null,
     barcode: code,
-    onSaved: (saved) => { app.stack.pop(); go('amount', { food: saved, date, meal }); },
+    onSaved: (saved) => { app.stack.pop(); go('amount', amountParams(saved)); },
   });
 
   async function find(code) {
     closeCamera();
     controller?.abort();
     const own = findByBarcode(visible(store.getLibrary().foods), code);
-    if (own) return replaceTop('amount', { food: own, date, meal });
+    if (own) return replaceTop('amount', amountParams(own));
     const create = () => h('button', { type: 'button', class: 'btn primary', onClick: () => createFood(code) }, 'Create this food');
     if (!navigator.onLine) return say(h('p', {}, `${code}: not among your foods, and you are offline.`), h('div', { class: 'row-actions' }, create(), againButton()));
     say(`${code}: looking it up…`);
@@ -63,7 +65,7 @@ SCREENS.scan = ({ date, meal }) => {
     try {
       const food = await lookupOff(code, { signal });
       if (left || signal.aborted) return;
-      if (food) return replaceTop('amount', { food, date, meal });
+      if (food) return replaceTop('amount', amountParams(food));
       say(h('p', {}, `${code}: Open Food Facts does not know this product.`), h('div', { class: 'row-actions' }, create(), againButton()));
     } catch (err) {
       if (left || signal.aborted) return;
@@ -94,8 +96,8 @@ SCREENS.scan = ({ date, meal }) => {
   openCamera();
 
   return h('div', { class: 'screen' },
-    header('Scan barcode', { home: true }),
-    h('p', { class: 'sub' }, dateLabel(date)),
+    header('Scan barcode', { home: !pick }),
+    pick ? null : h('p', { class: 'sub' }, dateLabel(date)),
     frame,
     status,
     h('form', { novalidate: true, class: 'block', onSubmit: (ev) => { ev.preventDefault(); submit(); } },

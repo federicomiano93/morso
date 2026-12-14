@@ -125,9 +125,7 @@ SCREENS.weight = ({ date: editing }) => {
     const now = nowIso();
     const existing = clash || (original && original.date === date ? original : null);
     const rec = { id: `weight-${date}`, type: 'weight', date, kg, createdAt: existing ? existing.createdAt : now, updatedAt: now };
-    if (!store.putEntries(date, [rec])) return toast(NO_ROOM);
-    // Moved to another day: the old day keeps a tombstone so the move syncs.
-    if (original && original.date !== date) store.putEntries(original.date, [tombstone(original)]);
+    if (!(original ? store.moveEntry(original, rec) : store.putEntries(date, [rec]))) return toast(NO_ROOM);
     app.guard = null;
     toast('Weight saved.');
     finishToHome('progress');
