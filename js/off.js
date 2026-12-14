@@ -4,6 +4,7 @@
 import { newId, nowIso, round1, toNum } from './model.js';
 
 const SEARCH_URL = 'https://world.openfoodfacts.org/cgi/search.pl';
+const PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product/';
 const FIELDS = 'code,product_name,brands,nutriments,serving_quantity,categories_tags';
 
 export class OffError extends Error {}
@@ -71,12 +72,8 @@ export function offToFood(p, { now = nowIso() } = {}) {
   };
 }
 
-export async function searchOff(query, { fetchImpl = globalThis.fetch, signal } = {}) {
-  const q = String(query || '').trim();
-  if (!q) return [];
-  const url =
-    `${SEARCH_URL}?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1` +
-    `&page_size=20&fields=${FIELDS}`;
+/** GET JSON from Open Food Facts; every failure becomes a message written for people. `missing` is returned on 404. */
+async function getJson(url, { fetchImpl, signal, missing }) {
   let res;
   try {
     res = await fetchImpl(url, { signal });
@@ -84,14 +81,30 @@ export async function searchOff(query, { fetchImpl = globalThis.fetch, signal } 
     if (err && err.name === 'AbortError') throw err;
     throw new OffError('Could not reach Open Food Facts. Check your connection, or add the food yourself.');
   }
+  if (res.status === 404 && missing !== undefined) return missing;
   if (!res.ok) {
     throw new OffError('Open Food Facts is not answering right now. Try again later, or add the food yourself.');
   }
-  let data;
   try {
-    data = await res.json();
-  } catch {
+    return await res.json();
+  } catch (err) {
+    if (err && err.name === 'AbortError') throw err;
     throw new OffError('Open Food Facts sent an unreadable answer. Try again, or add the food yourself.');
   }
+}
+
+export async function searchOff(query, { fetchImpl = globalThis.fetch, signal } = {}) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const url =
+    `${SEARCH_URL}?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1` +
+    `&page_size=20&fields=${FIELDS}`;
+  const data = await getJson(url, { fetchImpl, signal });
   return (data.products || []).map((p) => offToFood(p)).filter(Boolean);
+}
+
+/** The product with this barcode as a food draft, or null when Open Food Facts does not have it (or not its name). */
+export async function lookupOff(code, { fetchImpl = globalThis.fetch, signal } = {}) {
+  const data = await getJson(`${PRODUCT_URL}${encodeURIComponent(code)}.json?fields=${FIELDS}`, { fetchImpl, signal, missing: {} });
+  return data && data.product ? offToFood({ code, ...data.product }) : null;
 }
