@@ -7,7 +7,8 @@
   "scripts": {
     "test": "node --test",
     "icons": "node tools/make-icons.mjs",
-    "stamp": "node tools/stamp-sw.mjs"
+    "stamp": "node tools/stamp-sw.mjs",
+    "summary": "node tools/weekly-summary.mjs"
   },
   "license": "UNLICENSED"
 }
