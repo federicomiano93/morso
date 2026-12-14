@@ -13,6 +13,7 @@
   --bad-bg: #fde8e6;
   --ok: #1e6a3f;
   --focus: #1a5fb4;
+  --series-b: #b4531a; /* second chart colour, 5:1 on the card */
   --radius: 14px;
   color-scheme: light dark;
 }
@@ -33,6 +34,7 @@
     --bad-bg: #3c1f1c;
     --ok: #7fd6a2;
     --focus: #8ab8ff;
+    --series-b: #f0a063;
   }
 }
 
@@ -297,3 +299,44 @@ input[type="number"], input[type="date"] { font-size: 16px; }
 .scan-frame[hidden] { display: none; }
 .scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scan-guide { position: absolute; inset: 28% 8%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); }
+
+/* ----- progress and charts ----- */
+.chart { margin: 8px 0; }
+.chart-svg { display: block; width: 100%; height: auto; }
+.chart-text { font-size: 11px; fill: var(--muted); }
+.chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-line { stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dot { fill: var(--series-b); }
+.chart-seg { stroke: var(--surface); stroke-width: 1; }
+.chart-seg-0, .swatch.chart-seg-0 { fill: var(--primary); background: var(--primary); }
+.chart-seg-1, .swatch.chart-seg-1 { fill: var(--series-b); background: var(--series-b); }
+.chart-target { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart-empty { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.chart-legend { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); }
+.chart-legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.swatch.chart-dot-key { width: 10px; height: 10px; border-radius: 50%; background: var(--series-b); }
+.swatch.chart-line-key { height: 3px; background: var(--primary); }
+.swatch.chart-target-key { height: 0; border-top: 2px dashed var(--text); background: none; border-radius: 0; }
+.swatch.chart-empty-key { background: none; border: 1px dashed var(--muted); }
+.chart-table summary { min-height: 44px; display: flex; align-items: center; color: var(--primary); cursor: pointer; font-size: 0.9rem; }
+.chart-table table { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-bottom: 8px; }
+.chart-table th, .chart-table td { text-align: left; padding: 4px 6px; border-top: 1px solid var(--line); font-weight: 400; }
+.chart-table tbody th { font-weight: 600; }
+.chart-table thead th { font-weight: 700; }
+.range-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.big-figure { font-size: 1.5rem; font-weight: 700; margin: 4px 0 0; }
+.big-figure small { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.record-list { list-style: none; margin: 0; padding: 0; }
+.record-list li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.record-list li:first-child { border-top: 0; }
+.record-list .rec-date { color: var(--muted); font-size: 0.875rem; }
+.badge.record { background: var(--accent-bg); color: var(--ok); }
+.range-chips .chip { min-height: 44px; }
+.big-figure small { display: block; }
+.range-chips { gap: 6px; }
+.range-chips .chip { padding: 6px 10px; font-size: 0.9rem; }
+.chart-halo { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; fill: var(--text); }
+.range-chips { gap: 4px; }
+.range-chips .chip { padding: 6px 8px; font-size: 0.85rem; }

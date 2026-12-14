@@ -44,6 +44,15 @@ foods first and then in Open Food Facts. The number can also be typed. The camer
 and an index, so Claude can judge the weeks without rereading every day. How Claude should use them is in
 [docs/analysis-guide.md](docs/analysis-guide.md).
 
+## Progress
+
+The Progress tab shows body weight (daily weigh-ins with a 7-day average), fruit and vegetables and
+protein for the last 14 days, workouts per week, and per-exercise records and charts. Days with no food
+logged are shown as empty slots, never as zero. Charts are small hand-made SVG (`js/charts.js`, no
+library); each has a text summary and a "Show as table". The numbers come from `js/progress.js`.
+A finished workout names any new record in its toast; estimated one-rep maxes (Epley, up to 12 reps)
+are always labelled as estimates.
+
 ## Sync and the token
 
 The app saves to the phone first and syncs to `morso-data` in the background through the GitHub REST API.
